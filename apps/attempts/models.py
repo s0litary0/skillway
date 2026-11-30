@@ -10,7 +10,7 @@ class TestQuestionAttempt(AbstractBaseModel):
         related_name="test_attempts",
     )
     test_question_block = models.ForeignKey(
-        "lessons.TestQuestionBlock",
+        "lessons.LessonBlock",
         on_delete=models.CASCADE,
         related_name="test_attempts",
     )
