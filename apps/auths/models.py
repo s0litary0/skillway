@@ -1,4 +1,3 @@
-from django.db import models
 from typing import Any
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
