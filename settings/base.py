@@ -34,7 +34,7 @@ PROJECT_APPS = [
 INSTALLED_APPS = DJANGO_AND_THIRD_PARTY_APPS + PROJECT_APPS
 
 # -----------------------------------------------------
-# Middleware / Templates / Validators
+# Middleware / Templates / Validators / Cache
 # -----------------------------------------------------
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
