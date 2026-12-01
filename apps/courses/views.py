@@ -22,6 +22,10 @@ from apps.abstracts.decorators import (
     throttle,
 )
 from apps.courses import services
+from apps.courses.tasks import (
+    notify_author_about_review,
+    notify_students_course_updated,
+)
 from apps.courses.models import Category, Course, Review
 from apps.courses.permissions import IsStaffOrReadOnly, IsAuthorOrStaff
 from apps.courses.serializers.categories import (
@@ -231,6 +235,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_course)
         serializer: CourseUpdateSerializer = kwargs["serializer"]
         serializer.save()
+        notify_students_course_updated.delay(found_course.pk)
 
         return self.get_drf_response(
             request=request,
@@ -361,6 +366,7 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
 
         serializer: ReviewCreateSerializer = kwargs["serializer"]
         new_review: Review = serializer.save(author=request.user)
+        notify_author_about_review.delay(new_review.pk)
 
         return self.get_drf_response(
             request=request,

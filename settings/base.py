@@ -95,6 +95,18 @@ USE_TZ = True
 # -----------------------------------------------------
 # Static / Media
 # -----------------------------------------------------
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+
+DEFAULT_FROM_EMAIL = "Skillway <noreply@skillway.kz>"
+
+# -----------------------------------------------------
+# Static / Media
+# -----------------------------------------------------
 STATIC_URL = "static/"
 MEDIA_URL = "media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
