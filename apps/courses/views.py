@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.core.cache import cache
 from django.db.models import Avg, Count, Q
 
 from rest_framework.viewsets import ViewSet
@@ -8,6 +9,7 @@ from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.status import (
+    HTTP_200_OK,
     HTTP_201_CREATED,
     HTTP_204_NO_CONTENT,
 )
@@ -17,6 +19,12 @@ from apps.abstracts.paginators import DefaultPagination
 from apps.abstracts.decorators import (
     validate_serializer_data,
     find_queryset_object_by_query_pk,
+    throttle,
+)
+from apps.courses import services
+from apps.courses.tasks import (
+    notify_author_about_review,
+    notify_students_course_updated,
 )
 from apps.courses.models import Category, Course, Review
 from apps.courses.permissions import IsStaffOrReadOnly, IsAuthorOrStaff
@@ -51,14 +59,18 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
     permission_classes = (IsStaffOrReadOnly,)
 
     def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
-        """List all categories"""
+        """list all categories"""
 
-        return self.get_drf_response(
-            request=request,
-            data=self.queryset.order_by("name"),
-            serializer_class=CategoryListSerializer,
-            many=True,
-        )
+        data = cache.get(services.CATEGORIES_CACHE_KEY)
+        if data is None:
+            categories = self.queryset.order_by("name")
+            data = CategoryListSerializer(categories, many=True).data
+            cache.set(
+                services.CATEGORIES_CACHE_KEY,
+                data,
+                services.CATEGORIES_CACHE_TIMEOUT,
+            )
+        return DRFResponse(data=data, status=HTTP_200_OK)
 
     @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
     def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
@@ -70,12 +82,14 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CategoryDetailSerializer,
         )
 
+    @throttle(rate="10/m")
     @validate_serializer_data(serializer_class=CategoryCreateSerializer)
     def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Create a new category (staff only)"""
 
         serializer: CategoryCreateSerializer = kwargs["serializer"]
         new_category: Category = serializer.save()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
 
         return self.get_drf_response(
             request=request,
@@ -94,6 +108,7 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=kwargs["object"])
         serializer: CategoryUpdateSerializer = kwargs["serializer"]
         updated_category: Category = serializer.save()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
 
         return self.get_drf_response(
             request=request,
@@ -108,6 +123,7 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
         found_category: Category = kwargs["object"]
         self.check_object_permissions(request=request, obj=found_category)
         found_category.delete()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
@@ -221,6 +237,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_course)
         serializer: CourseUpdateSerializer = kwargs["serializer"]
         serializer.save()
+        notify_students_course_updated.delay(found_course.pk)
 
         return self.get_drf_response(
             request=request,
@@ -235,6 +252,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         found_course: Course = kwargs["object"]
         self.check_object_permissions(request=request, obj=found_course)
         found_course.delete()
+        cache.delete(services.POPULAR_COURSES_CACHE_KEY)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
@@ -254,7 +272,18 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
     def popular(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Top 10 courses by the number of students"""
 
-        top_courses = self.queryset.order_by("-students_count", "-id")[:10]
+        popular_ids: list[int] | None = cache.get(services.POPULAR_COURSES_CACHE_KEY)
+        if popular_ids is None:
+            popular_ids = services.refresh_popular_courses_cache()
+
+        courses_by_id: dict[int, Course] = {
+            course.id: course for course in self.queryset.filter(id__in=popular_ids)
+        }
+        top_courses: list[Course] = [
+            courses_by_id[course_id]
+            for course_id in popular_ids
+            if course_id in courses_by_id
+        ]
 
         return self.get_drf_response(
             request=request,
@@ -332,12 +361,14 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             serializer_class=ReviewDetailSerializer,
         )
 
+    @throttle(rate="5/m")
     @validate_serializer_data(serializer_class=ReviewCreateSerializer)
     def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Leave a review (only students of the course, one review per course)"""
 
         serializer: ReviewCreateSerializer = kwargs["serializer"]
         new_review: Review = serializer.save(author=request.user)
+        notify_author_about_review.delay(new_review.pk)
 
         return self.get_drf_response(
             request=request,

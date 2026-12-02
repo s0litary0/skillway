@@ -36,3 +36,7 @@ SIMPLE_JWT = {
 # Redis
 # -----------------------------------------------------
 # REDIS_URL = config("SKILLWAY_REDIS_URL", cast=str)
+
+REDIS_URL = config(
+    "SKILLWAY_REDIS_URL", default="redis://localhost:6379/0", cast=str
+)

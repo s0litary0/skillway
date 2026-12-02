@@ -104,7 +104,7 @@ class CourseCreateSerializer(CourseBaseSerializer):
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """author cant have two courses with the same name"""
+        """The author can't have two courses with the same name"""
 
         name: str | None = attrs.get("name")
         if name:
