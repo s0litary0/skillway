@@ -1,0 +1,64 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: skillway\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "English"
+msgstr "Английский"
+
+msgid "Russian"
+msgstr "Русский"
+
+msgid "Kazakh"
+msgstr "Казахский"
+
+msgid "Category with this name already exists."
+msgstr "Категория с таким названием уже существует."
+
+msgid "Choose at least one category."
+msgstr "Выберите хотя бы одну категорию."
+
+msgid "You already have a course with this name."
+msgstr "У вас уже есть курс с таким названием."
+
+msgid "You can't review your own course."
+msgstr "Нельзя оставить отзыв на собственный курс."
+
+msgid "Only the students of the course can leave a review."
+msgstr "Оставить отзыв могут только студенты курса."
+
+msgid "You have already reviewed this course."
+msgstr "Вы уже оставили отзыв на этот курс."
+
+msgid "Permission denied. Only staff can change this data."
+msgstr "Доступ запрещён. Изменять эти данные могут только сотрудники."
+
+msgid "Permission denied. You are not the author of this object."
+msgstr "Доступ запрещён. Вы не являетесь автором этого объекта."
+
+msgid "%(entity)s ID is required."
+msgstr "Необходим ID: %(entity)s."
+
+msgid "%(entity)s ID must be a number."
+msgstr "ID объекта «%(entity)s» должен быть числом."
+
+msgid "%(entity)s with ID %(pk)s hasn't been found."
+msgstr "Объект «%(entity)s» с ID %(pk)s не найден."
+
+msgid "Multiple %(entity)s objects returned for ID %(pk)s."
+msgstr "Для ID %(pk)s найдено несколько объектов «%(entity)s»."
+
+msgid "Too many requests. Please try again later."
+msgstr "Слишком много запросов. Попробуйте позже."
+
+msgid "Category"
+msgstr "Категория"
+
+msgid "Course"
+msgstr "Курс"
+
+msgid "Review"
+msgstr "Отзыв"
