@@ -1,0 +1,64 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: skillway\n"
+"Language: kk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "English"
+msgstr "Ағылшын"
+
+msgid "Russian"
+msgstr "Орыс"
+
+msgid "Kazakh"
+msgstr "Қазақ"
+
+msgid "Category with this name already exists."
+msgstr "Бұл атаумен санат бұрыннан бар."
+
+msgid "Choose at least one category."
+msgstr "Кемінде бір санатты таңдаңыз."
+
+msgid "You already have a course with this name."
+msgstr "Сізде бұл атаумен курс бұрыннан бар."
+
+msgid "You can't review your own course."
+msgstr "Өз курсыңызға пікір қалдыруға болмайды."
+
+msgid "Only the students of the course can leave a review."
+msgstr "Пікірді тек курс студенттері қалдыра алады."
+
+msgid "You have already reviewed this course."
+msgstr "Сіз бұл курсқа пікір қалдырып қойдыңыз."
+
+msgid "Permission denied. Only staff can change this data."
+msgstr "Рұқсат жоқ. Бұл деректерді тек қызметкерлер өзгерте алады."
+
+msgid "Permission denied. You are not the author of this object."
+msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
+
+msgid "%(entity)s ID is required."
+msgstr "%(entity)s ID міндетті."
+
+msgid "%(entity)s ID must be a number."
+msgstr "%(entity)s ID сан болуы керек."
+
+msgid "%(entity)s with ID %(pk)s hasn't been found."
+msgstr "ID %(pk)s бар «%(entity)s» табылмады."
+
+msgid "Multiple %(entity)s objects returned for ID %(pk)s."
+msgstr "ID %(pk)s үшін бірнеше «%(entity)s» объектісі табылды."
+
+msgid "Too many requests. Please try again later."
+msgstr "Сұраулар тым көп. Кейінірек қайталап көріңіз."
+
+msgid "Category"
+msgstr "Санат"
+
+msgid "Course"
+msgstr "Курс"
+
+msgid "Review"
+msgstr "Пікір"
