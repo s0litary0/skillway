@@ -41,6 +41,8 @@ from apps.courses.serializers.reviews import (
     ReviewUpdateSerializer,
 )
 
+from django.utils.translation import gettext_lazy as _
+
 
 class CategoryViewSet(DRFResponseMixin, ViewSet):
     """Category ViewSet: everybody reads, only staff changes"""
@@ -58,7 +60,7 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             many=True,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Category")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
     def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Get the category by id"""
 
@@ -82,7 +84,7 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Category")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
     @validate_serializer_data(serializer_class=CategoryUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -99,7 +101,7 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CategoryDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Category")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
     def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Delete the category (staff only)"""
 
@@ -184,7 +186,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             paginator=self.pagination_class(),
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Course")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
     def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Get the course by id"""
 
@@ -208,7 +210,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Course")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
     @validate_serializer_data(serializer_class=CourseUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -226,7 +228,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CourseDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Course")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
     def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Delete the course (only author or staff)"""
 
@@ -262,7 +264,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         )
 
     @action(methods=("GET",), detail=True, url_path="reviews", url_name="reviews")
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Course")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
     def reviews(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Reviews of the course, newest first"""
 
@@ -320,7 +322,7 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             paginator=self.pagination_class(),
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Review")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
     def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Get the review by id"""
 
@@ -344,7 +346,7 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Review")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
     @validate_serializer_data(serializer_class=ReviewUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -362,7 +364,7 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             serializer_class=ReviewDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Review")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
     def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Delete the review (only author or staff)"""
 

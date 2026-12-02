@@ -1,12 +1,14 @@
 from typing import Any
 
+from django.utils.translation import gettext_lazy as _
+
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.request import Request as DRFRequest
 
 class IsStaffOrReadOnly(BasePermission):
     """Everybody can read, only staff create, upd or del (categories)"""
 
-    message = "Permission denied! Only staff can change this data"
+    message = _("Permission denied. Only staff can change this data.")
 
     def has_permission(self, request: DRFRequest, view: Any) -> bool:
         """Safe methods for everybody, other methods only for staff"""
@@ -25,7 +27,7 @@ class IsStaffOrReadOnly(BasePermission):
 class IsAuthorOrStaff(BasePermission):
     """Allow changing the object (course, review) only for its author or staff"""
 
-    message = "Permission denied! You are not the author of this object"
+    message = _("Permission denied. You are not the author of this object.")
 
     def has_permission(self, request: DRFRequest, view: Any) -> bool:
         """Only athenticated users"""

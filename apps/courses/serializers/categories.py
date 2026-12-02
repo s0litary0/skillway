@@ -1,3 +1,5 @@
+from django.utils.translation import gettext_lazy as _
+
 from rest_framework.serializers import ModelSerializer, ValidationError
 
 from apps.courses.models import Category
@@ -43,7 +45,7 @@ class CategoryCreateSerializer(CategoryBaseSerializer):
             categories = categories.exclude(pk=self.instance.pk)
 
         if categories.exists():
-            raise ValueError("Category with this name already exists")
+            raise ValidationError(_("Category with this name already exists."))
         return value
 
 

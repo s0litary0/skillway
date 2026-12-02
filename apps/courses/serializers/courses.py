@@ -1,5 +1,7 @@
 from typing import Any
 
+from django.utils.translation import gettext_lazy as _
+
 from rest_framework.serializers import (
     ModelSerializer,
     Serializer,
@@ -98,7 +100,7 @@ class CourseCreateSerializer(CourseBaseSerializer):
         """course must have at least 1 category"""
 
         if not value:
-            raise ValidationError("Choose at least one category")
+            raise ValidationError(_("Choose at least one category."))
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -116,9 +118,9 @@ class CourseCreateSerializer(CourseBaseSerializer):
 
             if courses.exists():
                 raise ValidationError(
-                    {"name": ["You already have a course wuth this name"]}
+                    {"name": [_("You already have a course with this name.")]}
                 )
-            return super().validate(attrs)
+        return super().validate(attrs)
 
 
 class CourseUpdateSerializer(CourseCreateSerializer):

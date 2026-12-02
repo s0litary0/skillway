@@ -2,11 +2,17 @@ from functools import wraps
 from typing import Any, Callable, Optional, Type, TypeVar
 
 from django.db.models import Model, Manager, QuerySet
+from django.utils.translation import gettext as _
 
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
 from rest_framework.serializers import Serializer
-from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND
+from django_ratelimit.core import get_usage
+from rest_framework.status import (
+    HTTP_400_BAD_REQUEST,
+    HTTP_404_NOT_FOUND,
+    HTTP_429_TOO_MANY_REQUESTS,
+)
 
 T = TypeVar("T", bound=Model)
 
@@ -85,13 +91,13 @@ def find_queryset_object_by_query_pk(
             pk: Optional[str] = kwargs.get("pk", None)
             if not pk:
                 return DRFResponse(
-                    data={"details": [f"{entity_name} ID is required"]},
+                    data={"details": [_("%(entity)s ID is required.") % {"entity": entity_name}]},
                     status=HTTP_400_BAD_REQUEST,
                 )
 
             if not str(pk).isdigit():
                 return DRFResponse(
-                    data={"details": [f"{entity_name} ID must be a number"]},
+                    data={"details": [_("%(entity)s ID must be a number.") % {"entity": entity_name}]},
                     status=HTTP_400_BAD_REQUEST,
                 )
 
@@ -100,9 +106,64 @@ def find_queryset_object_by_query_pk(
                 return func(self, request, *args, **kwargs)
             except queryset.model.DoesNotExist:
                 return DRFResponse(
-                    data={"details": [f"Multiple {entity_name} objects returned for ID {pk}"]},
+                    data={
+                        "details": [
+                            _("%(entity)s with ID %(pk)s hasn't been found.")
+                            % {"entity": entity_name, "pk": pk}
+                        ]
+                    },
+                    status=HTTP_404_NOT_FOUND,
+                )
+            except queryset.model.MultipleObjectsReturned:
+                return DRFResponse(
+                    data={
+                        "details": [
+                            _("Multiple %(entity)s objects returned for ID %(pk)s.")
+                            % {"entity": entity_name, "pk": pk}
+                        ]
+                    },
                     status=HTTP_400_BAD_REQUEST,
                 )
+
+        return wrapper
+
+    return decorator
+
+
+def throttle(rate: str, key: str = "user_or_ip") -> Callable:
+    """
+    Decorator to limit the number of requests to an endpoint.
+
+    - rate: "5/m" (also /s, /h, /d)
+    - key: "user", "ip" or "user_or_ip"
+    """
+
+    def decorator(func: Callable) -> Callable:
+
+        @wraps(func)
+        def wrapper(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+            """Count the request, answer 429 if the limit is over."""
+
+            usage: Optional[dict[str, Any]] = get_usage(
+                request,
+                # every endpoint has its own counter: ReviewViewSet.create
+                group=func.__qualname__,
+                key=key,
+                rate=rate,
+                increment=True,
+            )
+            if usage is not None and usage["should_limit"]:
+                retry_after: int = usage["time_left"]
+                response = DRFResponse(
+                    data={
+                        "detail": _("Too many requests. Please try again later."),
+                        "retry_after": retry_after,
+                    },
+                    status=HTTP_429_TOO_MANY_REQUESTS,
+                )
+                response["Retry-After"] = retry_after
+                return response
+            return func(self, request, *args, **kwargs)
 
         return wrapper
 
