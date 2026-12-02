@@ -14,7 +14,9 @@ from rest_framework.status import (
     HTTP_429_TOO_MANY_REQUESTS,
 )
 
+
 T = TypeVar("T", bound=Model)
+
 
 def validate_serializer_data(
     serializer_class: Type[Serializer],
@@ -46,7 +48,7 @@ def validate_serializer_data(
             if "object" in kwargs:
                 local_context["object"] = kwargs["object"]
 
-            serializer: Serializer = serializer_class(
+            serializer: BaseSerializer = serializer_class(
                 instance=local_context.get("object"),
                 data=data,
                 context=local_context,

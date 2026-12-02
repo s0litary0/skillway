@@ -142,7 +142,7 @@ class TestQuestionAnswer(AbstractBaseModel):
 
     ANSWER_MAX_LENGTH = 200
 
-    answer = CharField(
+    text = CharField(
         max_length=ANSWER_MAX_LENGTH, 
         verbose_name="Test question answer"
     )

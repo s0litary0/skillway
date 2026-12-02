@@ -1,5 +1,6 @@
 from rest_framework.serializers import ModelSerializer
 
+from apps.lessons.serializers.lesson_blocks import LessonBlockListSerializer
 from apps.lessons.models import Lesson
 
 
@@ -35,20 +36,26 @@ class LessonListSerializer(LessonBaseSerializer):
 class LessonDetailSerializer(LessonBaseSerializer):
     """Serializer for displaying Lesson instance detail"""
 
+    blocks = LessonBlockListSerializer(many=True, read_only=True)
+
     class Meta(LessonBaseSerializer.Meta):
-            """Meta data of the Serializer"""
-    
-            # TODO: add nested serializer for course if needed
-    
-            fields = [
-                "id",
-                "name",
-                "description",
-                "course",
-                "order",
-                "created_at",
-                # "deleted_at"
-            ]
+        """Meta data of the Serializer"""
+
+        fields = [
+            "id",
+            "name",
+            "description",
+            "course",
+            "order",
+            "blocks",
+            "created_at",
+            # "deleted_at"
+        ]
+
+    def get_blocks(self, obj):
+        """Get not softly deleted blocks"""
+        blocks = obj.blocks.filter(deleted_at__isnull=True)
+        return LessonBlockListSerializer(blocks, many=True).data
 
 
 class LessonCreateSerializer(LessonBaseSerializer):
