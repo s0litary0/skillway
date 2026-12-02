@@ -6,7 +6,9 @@ from django.db.models import Model, Manager, QuerySet
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
 from rest_framework.serializers import Serializer
-from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND
+from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND, HTTP_429_TOO_MANY_REQUESTS
+
+from django_ratelimit.core import get_usage
 
 T = TypeVar("T", bound=Model)
 
@@ -100,9 +102,47 @@ def find_queryset_object_by_query_pk(
                 return func(self, request, *args, **kwargs)
             except queryset.model.DoesNotExist:
                 return DRFResponse(
-                    data={"details": [f"Multiple {entity_name} objects returned for ID {pk}"]},
+                    data={"details": [f"{entity_name} with ID {pk} hasn't been found."]},
+                    status=HTTP_404_NOT_FOUND,
+                )
+            except queryset.model.MultipleObjectsReturned:
+                return DRFResponse(
+                    data={"details": [f"Multiple {entity_name} objects returned for ID {pk}."]},
                     status=HTTP_400_BAD_REQUEST,
                 )
+
+        return wrapper
+
+    return decorator
+
+def throttle(rate: str, key: str = "user_or_ip") -> Callable:
+    """Decorator to limit the number of requests to an endpoint. -rate: "5/m" -key: "user", "ip","user_or_ip"""
+
+    def decorator(func: Callable) -> Callable:
+
+        @wraps(func)
+        def wrapper(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+            """Count the request: answer 429 if the limit is over"""
+
+            usage: Optional[dict[str, Any]] = get_usage(
+                request,
+                group=func.__qualname__,
+                key=key,
+                rate=rate,
+                increment=True,
+            )
+            if usage is not None and usage["should_limit"]:
+                retry_after: int = usage["time_left"]
+                response = DRFResponse(
+                    data={
+                        "detail": "Too many requests. Please try again later.",
+                        "retry_after": retry_after,
+                    },
+                    status=HTTP_429_TOO_MANY_REQUESTS,
+                )
+                response["Retry-After"] = retry_after
+                return response
+            return func(self, request, *args, **kwargs)
 
         return wrapper
 

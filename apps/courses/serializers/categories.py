@@ -43,7 +43,7 @@ class CategoryCreateSerializer(CategoryBaseSerializer):
             categories = categories.exclude(pk=self.instance.pk)
 
         if categories.exists():
-            raise ValueError("Category with this name already exists")
+            raise ValidationError("Category with this name already exists.")
         return value
 
 
