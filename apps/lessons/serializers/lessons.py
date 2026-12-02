@@ -34,7 +34,7 @@ class LessonListSerializer(LessonBaseSerializer):
 
 
 class LessonDetailSerializer(LessonBaseSerializer):
-    """Serializer for displaying Lesson instance detail"""
+    """Serializer for displaying Lesson instance detail without answers"""
 
     blocks = LessonBlockListSerializer(many=True, read_only=True)
 

@@ -1,4 +1,6 @@
-from rest_framework.serializers import ModelSerializer
+from typing import Any
+
+from rest_framework.serializers import ModelSerializer, SerializerMethodField
 
 from apps.lessons.models import TestQuestion, TestQuestionAnswer
 
@@ -15,6 +17,17 @@ class TestQuestionAnswerBaseSerializer(ModelSerializer):
         model = TestQuestionAnswer
         fields = "__all__"
 
+    def to_representation(self, instance: TestQuestionAnswer) -> dict[str, Any]:
+        """Hide answers based on serializer context"""
+
+        ret = super().to_representation(instance)
+
+        context = self.context
+        if not context.get("show_answers", False):
+            ret.pop("is_correct", None)
+
+        return ret
+
 
 class TestQuestionAnswerListSerializer(TestQuestionAnswerBaseSerializer):
     """Serializer for listing TestQuestionAnswer"""
@@ -25,7 +38,7 @@ class TestQuestionAnswerListSerializer(TestQuestionAnswerBaseSerializer):
         fields = [
             "id",
             "text",
-            # "is_correct"
+            "is_correct"
         ]
 
 
@@ -84,7 +97,7 @@ class TestQuestionBaseSerializer(ModelSerializer):
 class TestQuestionListSerializer(TestQuestionBaseSerializer):
     """Serializer for listing TestQuestions"""
 
-    answers = TestQuestionAnswerListSerializer(many=True, read_only=True)
+    answers = SerializerMethodField()
 
     class Meta(TestQuestionBaseSerializer.Meta):
         """Meta data of the Serializer"""
@@ -94,6 +107,17 @@ class TestQuestionListSerializer(TestQuestionBaseSerializer):
             "question",
             "answers"
         ]
+
+    def get_answers(self, obj: TestQuestion) -> Any:
+        """Get not soft deleted answers"""
+
+        answers = obj.answers.filter(deleted_at__isnull=True)
+        return TestQuestionAnswerListSerializer(
+            answers,
+            many=True,
+            context=self.context
+        ).data
+
 
 
 class TestQuestionDetailSerializer(TestQuestionBaseSerializer):

@@ -8,6 +8,7 @@ from django.db.models import (
     EmailField,
     ImageField,
     TextField,
+    TextChoices
 )
 from django.utils import timezone as django_timezone
 
@@ -49,9 +50,17 @@ class UserManager(BaseUserManager):
                          return self._create_user(email, password, **extra_fields)
 
 class User(AbstractBaseUser, PermissionsMixin, AbstractBaseModel):
-
+    
     EMAIL_MAX_LENGTH = 254
     NAME_MAX_LENGTH = 150
+    ROLE_MAX_LENGTH = 30
+
+
+    class Role(TextChoices):
+        """Text choice for role field"""
+        STUDENT = "student", "Student"
+        TEACHER = "teacher", "Teacher"
+    
 
     email = EmailField(max_length=EMAIL_MAX_LENGTH, unique=True)
     first_name = CharField(max_length=NAME_MAX_LENGTH, blank=True)
@@ -60,6 +69,7 @@ class User(AbstractBaseUser, PermissionsMixin, AbstractBaseModel):
     bio = TextField(blank=True)
     is_active = BooleanField(default=True)
     is_staff = BooleanField(default=False)
+    role = CharField(max_length=ROLE_MAX_LENGTH, choices=Role.choices, default=Role.STUDENT)
 
     objects = UserManager()
 

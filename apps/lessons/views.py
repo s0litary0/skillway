@@ -8,8 +8,7 @@ from rest_framework.response import Response as DRFResponse
 from rest_framework.decorators import action
 from rest_framework.permissions import (
     AllowAny,
-    IsAuthenticated,
-    SAFE_METHODS,
+    IsAdminUser,
     BasePermission,
 )
 from rest_framework.status import (
@@ -36,31 +35,39 @@ from apps.lessons.serializers.lesson_blocks import (
     LessonBlockCreateSerializer,
     LessonBlockDetailSerializer,
 )
+from apps.lessons.permissions import (
+    IsLessonCompletedOrStaff,
+    IsLessonOwner,
+    IsTeacher,
+)
 from apps.lessons.models import Lesson, LessonBlock
+from apps.auths.models import User
 
 
 class LessonViewSet(DRFResponseMixin, ViewSet):
     """Lessons ViewSet for handling category-related actions"""
 
     queryset = Lesson.objects.prefetch_related(
-        Prefetch(
-            "blocks", 
-            queryset=LessonBlock.objects.filter(deleted_at__isnull=True))
+        Prefetch("blocks", queryset=LessonBlock.objects.filter(deleted_at__isnull=True))
     ).filter(deleted_at__isnull=True)
-    
+
     pagination_class = DefaultPagination
 
     def get_permissions(self) -> list[BasePermission]:
-        permission_classes: list[Type[BasePermission]] = []
+        """Get permission classes for current action"""
 
-        if self.action in SAFE_METHODS:
-            permission_classes = [AllowAny]
-        elif self.action in ["create", "update", "partial_update", "destroy"]:
-            permission_classes = [
-                AllowAny,
-            ]
+        # list all lesson for only admins
+        # view lesson with answers only for users who completed them or for lesson owner
+        # create, update, delete lesson only if user is teacher and is lesson owner
 
-        return [permission() for permission in permission_classes]
+        # if self.action == "list":
+        #     return [IsAdminUser()]
+        # elif self.action in ["retrieve", "blocks"]:
+        #     return [p() for p in [IsLessonCompletedOrStaff | IsLessonOwner]]
+        # else:
+        #     return [IsTeacher(), IsLessonOwner()]
+
+        return [AllowAny()]
 
     def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """List all lessons"""
@@ -81,11 +88,16 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         """Retrive lesson for enrolled user by id"""
 
         found_lesson: Lesson = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_lesson)
+
+        show_answers = self._should_show_answers(user=request.user, lesson=found_lesson)
+        serializer_context = {"request": request, "view": self, "show_answers": show_answers}
 
         return self.get_drf_response(
             request=request,
             data=found_lesson,
             serializer_class=LessonDetailSerializer,
+            serializer_context=serializer_context,
             status_code=HTTP_200_OK,
         )
 
@@ -113,7 +125,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         """Partialy update a lesson by it's id"""
 
         found_lesson: Lesson = kwargs["object"]
-        # self.check_object_permissions(request=request, obj=found_lesson)
+        self.check_object_permissions(request=request, obj=found_lesson)
         serializer: LessonUpdateSerializer = kwargs["serializer"]
         serializer.save()
 
@@ -133,26 +145,31 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         methods=(
             "GET",
             "POST",
-            # "PATCH"
         ),
         detail=True,
         url_path="blocks",
         url_name="blocks",
     )
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Lesson")
     def blocks(
         self, request: DRFRequest, pk: int, *args: Any, **kwargs: Any
     ) -> DRFResponse:
         """Handle lesson blocks-related requests"""
 
-        blocks = LessonBlock.objects.filter(
-            lesson_id=pk, deleted_at__isnull=True
-        ).order_by("order")
+        found_lesson: Lesson = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_lesson)
+
+        blocks = found_lesson.blocks.filter(deleted_at__isnull=True).order_by("order")
+
+        show_answers = self._should_show_answers(user=request.user, lesson=found_lesson)
+        serializer_context = {"request": request, "view": self, "show_answers": True}
 
         if request.method == "GET":
             return self.get_drf_response(
                 request=request,
                 data=blocks,
                 serializer_class=LessonBlockListSerializer,
+                serializer_context=serializer_context,
                 many=True,
                 status_code=HTTP_200_OK,
             )
@@ -172,3 +189,21 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
             )
 
         return DRFResponse(data=serializer.errors, status=HTTP_400_BAD_REQUEST)
+
+    def _should_show_answers(self, user: User, lesson: Lesson) -> bool:
+        """Returns True if user completed lesson or is lesson author or staff"""
+
+        permissions: list[Type[BasePermission]] = [
+            IsLessonCompletedOrStaff,
+            IsLessonOwner,
+        ]
+
+        for permission_class in permissions:
+            permission = permission_class()
+            if permission.has_permission(
+                request=self.request, view=self
+            ) and permission.has_object_permission(
+                request=self.request, view=self, obj=lesson
+            ):
+                return True
+        return False
