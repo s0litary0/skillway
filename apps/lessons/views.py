@@ -34,6 +34,7 @@ from apps.lessons.serializers.lesson_blocks import (
     LessonBlockListSerializer,
     LessonBlockCreateSerializer,
     LessonBlockDetailSerializer,
+    LessonBlockUpdateSerializer
 )
 from apps.lessons.permissions import (
     IsLessonCompletedOrStaff,
@@ -45,7 +46,7 @@ from apps.auths.models import User
 
 
 class LessonViewSet(DRFResponseMixin, ViewSet):
-    """Lessons ViewSet for handling category-related actions"""
+    """Lessons ViewSet for handling lessons-related actions"""
 
     queryset = Lesson.objects.prefetch_related(
         Prefetch("blocks", queryset=LessonBlock.objects.filter(deleted_at__isnull=True))
@@ -162,7 +163,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         blocks = found_lesson.blocks.filter(deleted_at__isnull=True).order_by("order")
 
         show_answers = self._should_show_answers(user=request.user, lesson=found_lesson)
-        serializer_context = {"request": request, "view": self, "show_answers": True}
+        serializer_context = {"request": request, "view": self, "show_answers": show_answers}
 
         if request.method == "GET":
             return self.get_drf_response(
@@ -207,3 +208,83 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
             ):
                 return True
         return False
+
+
+class LessonBlockViewSet(DRFResponseMixin, ViewSet):
+    """Lessons ViewSet for handling lesson-block-related actions"""
+
+    queryset = LessonBlock.objects.filter(deleted_at__isnull=True)
+    pagination_class = DefaultPagination
+
+    def get_permissions(self) -> list[BasePermission]:
+        """Get permission classes for current action"""
+
+        return [AllowAny()]
+        return [IsAdminUser()]
+
+
+    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """List all lesson blocks"""
+
+        lesson_blocks = self.queryset.all().order_by("-created_at")
+
+        return self.get_drf_response(
+            request=request,
+            data=lesson_blocks,
+            serializer_class=LessonBlockListSerializer,
+            many=True,
+            paginator=self.pagination_class(),
+            status_code=HTTP_200_OK,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="LessonBlock")
+    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Retrive lesson block for enrolled user by id"""
+
+        found_lesson_block: LessonBlock = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_lesson_block)
+
+        return self.get_drf_response(
+            request=request,
+            data=found_lesson_block,
+            serializer_class=LessonBlockDetailSerializer,
+            status_code=HTTP_200_OK,
+        )
+
+    @validate_serializer_data(serializer_class=LessonBlockCreateSerializer)
+    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Create a new lesson block instance"""
+
+        serializer: LessonBlockCreateSerializer = kwargs["serializer"]
+        new_lesson_block: LessonBlock = serializer.save()
+
+        return self.get_drf_response(
+            request=request,
+            data=new_lesson_block,
+            serializer_class=LessonBlockDetailSerializer,
+            status_code=HTTP_201_CREATED,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="LessonBlock")
+    @validate_serializer_data(serializer_class=LessonBlockUpdateSerializer)
+    def partial_update(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Partialy update a lesson block by it's id"""
+
+        found_lesson_block: LessonBlock = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_lesson_block)
+        serializer: LessonBlockUpdateSerializer = kwargs["serializer"]
+        serializer.save()
+
+        return DRFResponse(serializer.data, status=HTTP_200_OK)
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name="LessonBlock")
+    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Delete a lesson block by it's id"""
+
+        found_lesson_block: LessonBlock = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_lesson_block)
+        found_lesson_block.delete()
+
+        return DRFResponse(status=HTTP_204_NO_CONTENT)
