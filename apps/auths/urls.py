@@ -4,7 +4,7 @@ from rest_framework.routers import SimpleRouter
 from apps.auths.views import CustomTokenRefreshView, UserViewSet
 
 router = SimpleRouter(trailing_slash=False)
-router.register("user", UserViewSet, basename="user")
+router.register("users", UserViewSet, basename="user")
 
 urlpatterns = router.urls + [
     path(

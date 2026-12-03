@@ -17,6 +17,7 @@ from rest_framework.permissions import (
 from rest_framework.status import (
     HTTP_200_OK,
     HTTP_201_CREATED,
+    HTTP_202_ACCEPTED,
     HTTP_204_NO_CONTENT,
     HTTP_400_BAD_REQUEST,
 )
@@ -43,9 +44,11 @@ from apps.lessons.serializers.lesson_blocks import (
 from apps.lessons.permissions import (
     IsLessonCompletedOrStaff,
     IsLessonOwner,
+    IsTeacher
 )
 from apps.lessons.models import Lesson, LessonBlock
 from apps.auths.models import User
+from apps.lessons.tasks import export_lesson_to_markdown
 
 
 LESSONS_CACHE_KEY: str = "lessons:list"
@@ -71,14 +74,16 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         # view lesson with answers only for users who completed them or for lesson owner
         # create, update, delete lesson only if user is teacher and is lesson owner
 
-        # if self.action == "list":
-        #     return [IsAdminUser()]
-        # elif self.action in ["retrieve", "blocks"]:
-        #     return [p() for p in [IsLessonCompletedOrStaff | IsLessonOwner]]
-        # else:
-        #     return [IsTeacher(), IsLessonOwner()]
+        if self.action == "list":
+            return [IsAdminUser()]
+        elif self.action in ["retrieve", "blocks"]:
+            return [p() for p in [IsLessonCompletedOrStaff | IsLessonOwner]]
+        elif self.action in ["create"]:
+            return [IsTeacher()]
+        else:
+            return [IsTeacher(), IsLessonOwner()]
 
-        return [AllowAny()]
+        # return [AllowAny()]
 
     @throttle(rate="5/m")
     # @method_decorator(cache_page(timeout=LESSON_BLOCKS_CACHE_TIMEOUT, key_prefix=LESSONS_CACHE_KEY))
@@ -92,6 +97,14 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
                 key=LESSONS_CACHE_KEY,
                 value=LessonListSerializer(lessons, many=True).data,
                 timeout=LESSONS_CACHE_TIMEOUT,
+            )
+            return self.get_drf_response(
+                request=request,
+                data=lessons,
+                serializer_class=LessonListSerializer,
+                many=True,
+                # paginator=self.pagination_class(),
+                status_code=HTTP_200_OK,
             )
         return DRFResponse(data=data, status=HTTP_200_OK)
 
@@ -137,6 +150,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
 
         new_lesson: Lesson = serializer.save()
         # cache.delete_pattern(LESSONS_CACHE_KEY)
+        cache.delete(LESSONS_CACHE_KEY)
 
         return self.get_drf_response(
             request=request,
@@ -157,6 +171,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         serializer: LessonUpdateSerializer = kwargs["serializer"]
         serializer.save()
         # cache.delete_pattern(LESSONS_CACHE_KEY)
+        cache.delete(LESSONS_CACHE_KEY)
 
         return DRFResponse(serializer.data, status=HTTP_200_OK)
 
@@ -168,6 +183,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_lesson)
         found_lesson.delete()
         # cache.delete_pattern(LESSONS_CACHE_KEY)
+        cache.delete(LESSONS_CACHE_KEY)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
@@ -208,13 +224,11 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
                 status_code=HTTP_200_OK,
             )
 
-        # if request.method == "POST":
-
         serializer = LessonBlockCreateSerializer(data=request.data)
 
         if serializer.is_valid():
             new_block = serializer.save()
-
+            cache.delete(LESSONS_CACHE_KEY)
             return self.get_drf_response(
                 request=request,
                 data=new_block,
@@ -242,6 +256,24 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
                 return True
         return False
 
+    @action(
+        methods=(
+            "GET",
+        ),
+        detail=True,
+        url_path="export",
+        url_name="export",
+        permission_classes=[IsTeacher, IsLessonOwner]
+    )
+    def export(
+        self, request: DRFRequest, pk: int, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Handle lesson export"""
+
+        export_lesson_to_markdown.delay(lesson_id=pk)
+
+        return DRFResponse(status=HTTP_202_ACCEPTED)
+
 
 class LessonBlockViewSet(DRFResponseMixin, ViewSet):
     """Lessons ViewSet for handling lesson-block-related actions"""
@@ -252,8 +284,8 @@ class LessonBlockViewSet(DRFResponseMixin, ViewSet):
     def get_permissions(self) -> list[BasePermission]:
         """Get permission classes for current action"""
 
-        return [AllowAny()]
         return [IsAdminUser()]
+        # return [AllowAny()]
 
     @throttle(rate="5/m")
     def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
@@ -290,6 +322,7 @@ class LessonBlockViewSet(DRFResponseMixin, ViewSet):
 
         serializer: LessonBlockCreateSerializer = kwargs["serializer"]
         new_lesson_block: LessonBlock = serializer.save()
+        cache.delete(LESSONS_CACHE_KEY)
 
         return self.get_drf_response(
             request=request,
@@ -309,6 +342,7 @@ class LessonBlockViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_lesson_block)
         serializer: LessonBlockUpdateSerializer = kwargs["serializer"]
         serializer.save()
+        cache.delete(LESSONS_CACHE_KEY)
 
         return DRFResponse(serializer.data, status=HTTP_200_OK)
 
@@ -319,5 +353,6 @@ class LessonBlockViewSet(DRFResponseMixin, ViewSet):
         found_lesson_block: LessonBlock = kwargs["object"]
         self.check_object_permissions(request=request, obj=found_lesson_block)
         found_lesson_block.delete()
+        cache.delete(LESSONS_CACHE_KEY)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)

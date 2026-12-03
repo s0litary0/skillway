@@ -37,11 +37,15 @@ class IsLessonCompletedOrStaff(BasePermission):
         """Returns True if user have completed lesson"""
 
         user: User = request.user
+        has_completed = obj.progress.filter(
+            enrollment__student=user.pk,
+            is_completed=True
+        )
 
         return bool(
             user and 
             user.is_authenticated and 
-            obj.progress.is_completed or 
+            has_completed or
             user.is_staff
         )
 
