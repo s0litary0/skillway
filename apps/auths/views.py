@@ -21,6 +21,10 @@ from apps.auths.serializers.users import (
     UserUpdateSerializer, UserRegisterSerializer,
 )
 from apps.auths.tasks import send_welcome_email
+from apps.auths.permissions import (
+    IsUserOwner,
+    IsUserOwnerOrAdmin,
+)
 # Create your views here.
 
 
