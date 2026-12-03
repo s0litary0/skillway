@@ -7,7 +7,8 @@ from django.conf.urls.static import static
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/courses/", include("apps.courses.urls")),
-    path("api/lessons/", include("apps.lessons.urls"))
+    path("api/lessons/", include("apps.lessons.urls")),
+    path("api/auths/v1/", include("apps.auths.urls")),
 ]
 
 if settings.DEBUG:

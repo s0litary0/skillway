@@ -16,5 +16,9 @@ app.conf.beat_schedule = {
     "refresh-popular-courses-every-10-minutes": {
         "task": "courses.refresh_popular_courses_cache",
         "schedule": crontab(minute="*/10"),
+    },
+    "auths-flush-expired-tokens-daily":{
+        "task": "auths.flush_expired_tokens",
+        "schedule": crontab(hour=0, minute=0),
     }
 }

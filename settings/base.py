@@ -4,7 +4,6 @@ from django.utils.translation import gettext_lazy as _
 
 from settings.conf import *  # noqa
 
-
 # -----------------------------------------------------
 # Path
 # -----------------------------------------------------
@@ -24,7 +23,9 @@ DJANGO_AND_THIRD_PARTY_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
 ]
+
 PROJECT_APPS = [
     "apps.abstracts.apps.AbstractsConfig",
     "apps.auths.apps.AuthsConfig",
@@ -33,21 +34,26 @@ PROJECT_APPS = [
     "apps.enrollments.apps.EnrollmentsConfig",
     "apps.attempts.apps.AttemptsConfig",
 ]
+
 INSTALLED_APPS = DJANGO_AND_THIRD_PARTY_APPS + PROJECT_APPS
 
 # -----------------------------------------------------
-# Middleware / Templates / Validators / Cache
+# Middleware
 # -----------------------------------------------------
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django.middleware.locale.LocaleMiddleware",
 ]
+
+# -----------------------------------------------------
+# Templates
+# -----------------------------------------------------
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -62,21 +68,40 @@ TEMPLATES = [
         },
     },
 ]
+
+# -----------------------------------------------------
+# Password validation
+# -----------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
     },
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "MinimumLengthValidator"
+        ),
     },
     {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
     },
     {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "NumericPasswordValidator"
+        ),
     },
 ]
 
+# -----------------------------------------------------
+# Cache
+# -----------------------------------------------------
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
@@ -84,25 +109,37 @@ CACHES = {
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
         },
-    }
+    },
+    "auth_ratelimit": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "skillway_auth",
+    },
 }
 
+RATELIMIT_USE_CACHE = "auth_ratelimit"
+
 # -----------------------------------------------------
-# Internalization
+# Internationalization
 # -----------------------------------------------------
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "en"
+
 LANGUAGES = [
     ("en", _("English")),
     ("ru", _("Russian")),
     ("kk", _("Kazakh")),
 ]
-LOCALE_PATHS = [os.path.join(BASE_DIR, "locale")]
+
+LOCALE_PATHS = [
+    os.path.join(BASE_DIR, "locale"),
+]
+
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
 # -----------------------------------------------------
-# Static / Media
+# Celery
 # -----------------------------------------------------
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
@@ -111,15 +148,17 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 
+# -----------------------------------------------------
+# Email
+# -----------------------------------------------------
 DEFAULT_FROM_EMAIL = "Skillway <noreply@skillway.kz>"
 
 # -----------------------------------------------------
-# Static / Media
+# Static and Media
 # -----------------------------------------------------
 STATIC_URL = "static/"
 MEDIA_URL = "media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
-
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "auths.User"
