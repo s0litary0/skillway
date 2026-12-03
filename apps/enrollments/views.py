@@ -1,6 +1,6 @@
 from typing import Any
 
-from django.db.models import Count, QuerySet
+from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -16,6 +16,7 @@ from rest_framework.viewsets import ViewSet
 
 from apps.abstracts.decorators import (
     find_queryset_object_by_query_pk,
+    throttle,
     validate_serializer_data,
 )
 from apps.abstracts.mixins import DRFResponseMixin
@@ -105,20 +106,24 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
             serializer_class=EnrollmentDetailSerializer,
         )
         
+    # Not more than 5 new enrollments per minute from one user
+    @throttle(rate="5/m", key="user")
     @validate_serializer_data(serializer_class=EnrollmentCreateSerializer)
     def create(
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
-            
+
         enrollment: Enrollment = kwargs["serializer"].save()
-            
+        # The data changed, so the old cache is wrong now
+        services.clear_enrollment_cache(enrollment)
+
         return self.get_drf_response(
             request=request,
             data=enrollment,
             serializer_class=EnrollmentDetailSerializer,
             status_code=HTTP_201_CREATED,
         )
-    
+
     @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Enrollment"))
     @validate_serializer_data(serializer_class=EnrollmentUpdateSerializer)
     def partial_update(
@@ -127,6 +132,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         
         self.check_object_permissions(request=request, obj=kwargs["object"])
         enrollment: Enrollment = kwargs["serializer"].save()
+        services.clear_enrollment_cache(enrollment)
         
         return self.get_drf_response(
             request=request,
@@ -141,6 +147,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         
         self.check_object_permissions(request=request, obj=kwargs["object"])
         kwargs["object"].delete()
+        services.clear_enrollment_cache(kwargs["object"])
         
         return DRFResponse(status=HTTP_204_NO_CONTENT)
     
@@ -160,6 +167,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         
         enrollment.status = Enrollment.Status.DROPPED
         enrollment.save(update_fields=["status", "updated_at"])
+        services.clear_enrollment_cache(enrollment)
         
         return self.get_drf_response(
             request=request,
@@ -183,6 +191,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         
         enrollment.status = Enrollment.Status.ACTIVE
         enrollment.save(update_fields=["status", "updated_at"])
+        services.clear_enrollment_cache(enrollment)
         
         return self.get_drf_response(
             request=request,
@@ -196,6 +205,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         url_path="complete",
         url_name="complete",
     )
+    @throttle(rate="3/m", key="user_or_ip")
     @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Enrollment"))
     def complete(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -224,6 +234,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment.save(
             update_fields=["status", "progress", "completed_at", "updated_at"]
         )
+        services.clear_enrollment_cache(enrollment)
         
         return self.get_drf_response(
             request=request,
@@ -240,32 +251,17 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment: Enrollment = kwargs["object"]
         self.check_object_permissions(request=request, obj=enrollment)
         
-        return DRFResponse(
-            data={
-                "progress": enrollment.progress,
-                **services.get_lessons_statistics(enrollment),
-            }
-        )
+        # The report is taken from Redis (or counted and saved there)
+        return DRFResponse(data=services.get_progress_report(enrollment))
     
     @action(methods=("GET",), detail=False, url_path="stats", url_name="stats")
     def stats(
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
-        
-        rows = (
-            self.queryset.filter(student=request.user)
-            .values("status")
-            .annotate(total=Count("id"))
-        )
-        
-        result: dict[str, int] = {
-            status: 0 for status in Enrollment.Status.values
-        }
-        for row in rows:
-            result[row["status"]] = row["total"]
 
-        return DRFResponse(data={**result, "total": sum(result.values())})
-        
+        # The counters are taken from Redis (or counted and saved there)
+        return DRFResponse(data=services.get_user_stats(request.user.id))
+
 class LessonProgressViewSet(DRFResponseMixin, ViewSet):
     
     queryset = LessonProgress.objects.filter(
@@ -492,6 +488,7 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         url_path="complete",
         url_name="complete",
     )
+    @throttle(rate="30/m", key="user")
     @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Block progress"))
     def complete(
         self, request: DRFRequest, *args: Any, **kwargs: Any
