@@ -7,9 +7,32 @@ from apps.auths.models import User
 
 class IsUserOwner(BasePermission):
     def has_object_permission(
-                              self,
-                              request: Request,
-                              view: APIView,
-                              obj: User,
-    )-> bool:
-        return request.user.pk == obj.pk
+        self,
+        request: Request,
+        view: APIView,
+        obj: User,
+    ) -> bool:
+        return bool(
+            request.user.is_authenticated
+            and request.user.pk == obj.pk
+        )
+
+
+class IsUserOwnerOrAdmin(BasePermission):
+    """
+    Allow owners and staff users to access user objects.
+    """
+
+    def has_object_permission(
+        self,
+        request: Request,
+        view: APIView,
+        obj: User,
+    ) -> bool:
+        return bool(
+            request.user.is_authenticated
+            and (
+                request.user.pk == obj.pk
+                or request.user.is_staff
+            )
+        )
