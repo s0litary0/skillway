@@ -44,5 +44,13 @@ class TestQuestionAttemptAnswer(AbstractBaseModel):
         default=False
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["test_question_attempt", "test_question"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="unique_active_attempt_question_answer",
+            ),
+        ]
     def __str__(self):
         return f"Response to the question '{self.test_question}' from the user {self.test_question_attempt.user.email}"

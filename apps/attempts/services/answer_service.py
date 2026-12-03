@@ -60,21 +60,28 @@ def _lock_open_attempt(attempt_id):
 @transaction.atomic
 def submit_answer(user, attempt_id, question_id, selected_answer_id):
     """Save a new answer within an open attempt."""
+
     attempt, question, option = validate_answer(
         user, attempt_id, question_id, selected_answer_id
     )
+
     _lock_open_attempt(attempt.pk)
-    try:
-        with transaction.atomic():
-            return TestQuestionAttemptAnswer.objects.create(
-                test_question_attempt=attempt,
-                test_question=question,
-                selected_options=option.pk,
-                is_correct=option.is_correct,
-            )
-    except IntegrityError:
+
+    already_answered = TestQuestionAttemptAnswer.objects.filter(
+        test_question_attempt=attempt,
+        test_question=question,
+        deleted_at__isnull=True,
+    ).exists()
+
+    if already_answered:
         raise ValueError(_("This question is already answered."))
 
+    return TestQuestionAttemptAnswer.objects.create(
+        test_question_attempt=attempt,
+        test_question=question,
+        selected_options=option.pk,
+        is_correct=option.is_correct,
+    )
 
 @transaction.atomic
 def update_answer(user, answer, selected_answer_id):
