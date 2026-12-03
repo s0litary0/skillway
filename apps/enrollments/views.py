@@ -50,6 +50,10 @@ from apps.enrollments.serializers.lesson_progress import (
     LessonProgressListSerializer,
     LessonProgressUpdateSerializer,
 )
+from apps.enrollments.tasks import (
+    send_course_completion_email,
+    send_enrollment_welcome_email,
+)
 
 
 def error_response(message: Any) -> DRFResponse:
@@ -116,6 +120,8 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment: Enrollment = kwargs["serializer"].save()
         # The data changed, so the old cache is wrong now
         services.clear_enrollment_cache(enrollment)
+        # Delayed task: the Celery worker sends the email, the user does not wait
+        send_enrollment_welcome_email.delay(enrollment.pk)
 
         return self.get_drf_response(
             request=request,
@@ -235,6 +241,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
             update_fields=["status", "progress", "completed_at", "updated_at"]
         )
         services.clear_enrollment_cache(enrollment)
+        send_course_completion_email.delay(enrollment.pk)
         
         return self.get_drf_response(
             request=request,

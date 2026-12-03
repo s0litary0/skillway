@@ -10,3 +10,5 @@ pillow==12.3.0
 django-redis==7.0.0
 django-ratelimit==4.1.0
 celery==5.7.0
+# required by the Celery Redis transport (kombu)
+packaging==26.3
