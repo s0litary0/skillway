@@ -1,54 +1,119 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+#
 msgid ""
 msgstr ""
-"Project-Id-Version: skillway\n"
+"Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 09:45+0000\n"
+"POT-Creation-Date: 2026-12-03 12:40+0000\n"
+"PO-Revision-Date: 2026-12-03 12:42+0000\n"
+"Last-Translator: \n"
+"Language-Team: Russian\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 
 #: apps/abstracts/decorators.py:96
 #, python-format
 msgid "%(entity)s ID is required."
-msgstr "Необходим ID: %(entity)s."
+msgstr "Необходимо указать ID %(entity)s."
 
 #: apps/abstracts/decorators.py:102
 #, python-format
 msgid "%(entity)s ID must be a number."
-msgstr "ID объекта «%(entity)s» должен быть числом."
+msgstr "ID %(entity)s должен быть числом."
 
 #: apps/abstracts/decorators.py:113
 #, python-format
 msgid "%(entity)s with ID %(pk)s hasn't been found."
-msgstr "Объект «%(entity)s» с ID %(pk)s не найден."
+msgstr "%(entity)s с ID %(pk)s не найден."
 
 #: apps/abstracts/decorators.py:123
 #, python-format
 msgid "Multiple %(entity)s objects returned for ID %(pk)s."
-msgstr "Для ID %(pk)s найдено несколько объектов «%(entity)s»."
+msgstr "Для ID %(pk)s найдено несколько объектов %(entity)s."
 
 #: apps/abstracts/decorators.py:161
 msgid "Too many requests. Please try again later."
-msgstr "Слишком много запросов. Попробуйте позже."
+msgstr "Слишком много запросов. Пожалуйста, попробуйте позже."
 
-#: apps/auths/serializers/users.py:40
-msgid "Email already exists"
-msgstr "Email уже существует"
+#: apps/attempts/models.py:9
+msgid "In progress"
+msgstr "В процессе"
 
-#: apps/auths/serializers/users.py:69
-msgid "Invalid email or password."
-msgstr "Неверный email или пароль"
+#: apps/attempts/models.py:10
+msgid "Completed"
+msgstr "Завершено"
 
-#: apps/auths/views.py:50 apps/auths/views.py:90
-#, fuzzy
-#| msgid "Too many requests. Please try again later."
-msgid "Too many requests. Try again later."
-msgstr "Слишком много запросов. Попробуйте позже."
+#: apps/attempts/permissions.py:8
+msgid "You are not the owner of this attempt."
+msgstr "Вы не являетесь владельцем этой попытки."
+
+#: apps/attempts/permissions.py:19 apps/attempts/services/answer_service.py:57
+#: apps/attempts/services/attempt_service.py:92
+msgid "This attempt is already completed."
+msgstr "Эта попытка уже завершена."
+
+#: apps/attempts/serializers/answers.py:64
+#: apps/attempts/serializers/attempts.py:55
+msgid "This field is required."
+msgstr "Это поле обязательно для заполнения."
+
+#: apps/attempts/services/answer_service.py:31
+#: apps/attempts/services/result_service.py:22
+msgid "Attempt not found."
+msgstr "Попытка не найдена."
+
+#: apps/attempts/services/answer_service.py:40
+msgid "Question not found in this attempt's block."
+msgstr "В блоке этой попытки вопрос не найден."
+
+#: apps/attempts/services/answer_service.py:49
+msgid "Selected answer not found for this question."
+msgstr "Выбранный ответ на этот вопрос не найден."
+
+#: apps/attempts/services/answer_service.py:77
+msgid "This question is already answered."
+msgstr "На этот вопрос уже дан ответ."
+
+#: apps/attempts/services/attempt_service.py:22
+msgid "Test question block not found."
+msgstr "Блок с тестовыми вопросами не найден."
+
+#: apps/attempts/services/attempt_service.py:25
+msgid "This block is not a test questions block."
+msgstr "Этот блок не является блоком с тестовыми вопросами."
+
+#: apps/attempts/tasks.py:30
+msgid "Your test result"
+msgstr "Результат вашего теста"
+
+#: apps/attempts/tasks.py:31
+#, python-format
+msgid "Correct answers: %(correct)s of %(total)s (%(percentage)s%%)"
+msgstr "Правильных ответов: %(correct)s из %(total)s (%(percentage)s%%)"
+
+#: apps/attempts/views.py:64 apps/attempts/views.py:75
+#: apps/attempts/views.py:80 apps/attempts/views.py:89
+#: apps/attempts/views.py:103 apps/attempts/views.py:117
+msgid "Attempt"
+msgstr "Попытка"
+
+#: apps/attempts/views.py:108
+msgid "Finish the attempt first."
+msgstr "Сначала завершите попытку."
+
+#: apps/attempts/views.py:143 apps/attempts/views.py:154
+#: apps/attempts/views.py:161
+msgid "Answer"
+msgstr "Ответ"
 
 #: apps/courses/permissions.py:11
 msgid "Permission denied. Only staff can change this data."
-msgstr "Доступ запрещён. Изменять эти данные могут только сотрудники."
+msgstr "Доступ запрещён. Только сотрудники могут изменять эти данные."
 
 #: apps/courses/permissions.py:30
 msgid "Permission denied. You are not the author of this object."
@@ -58,37 +123,38 @@ msgstr "Доступ запрещён. Вы не являетесь авторо
 msgid "Category with this name already exists."
 msgstr "Категория с таким названием уже существует."
 
-#: apps/courses/serializers/courses.py:103
+#: apps/courses/serializers/courses.py:104
 msgid "Choose at least one category."
 msgstr "Выберите хотя бы одну категорию."
 
-#: apps/courses/serializers/courses.py:121
+#: apps/courses/serializers/courses.py:122
 msgid "You already have a course with this name."
 msgstr "У вас уже есть курс с таким названием."
 
 #: apps/courses/serializers/reviews.py:70
 msgid "You can't review your own course."
-msgstr "Нельзя оставить отзыв на собственный курс."
+msgstr "Вы не можете оставлять отзыв на собственный курс."
 
 #: apps/courses/serializers/reviews.py:79
 msgid "Only the students of the course can leave a review."
-msgstr "Оставить отзыв могут только студенты курса."
+msgstr "Оставлять отзывы могут только студенты этого курса."
 
 #: apps/courses/serializers/reviews.py:85
 msgid "You have already reviewed this course."
 msgstr "Вы уже оставили отзыв на этот курс."
 
-#: apps/courses/views.py:75 apps/courses/views.py:101 apps/courses/views.py:119
+#: apps/courses/views.py:76 apps/courses/views.py:102 apps/courses/views.py:120
 msgid "Category"
 msgstr "Категория"
 
-#: apps/courses/views.py:205 apps/courses/views.py:229
-#: apps/courses/views.py:248 apps/courses/views.py:296
+#: apps/courses/views.py:206 apps/courses/views.py:231
+#: apps/courses/views.py:251 apps/courses/views.py:300
+#: apps/courses/views.py:324 apps/courses/views.py:338
 msgid "Course"
 msgstr "Курс"
 
-#: apps/courses/views.py:354 apps/courses/views.py:380
-#: apps/courses/views.py:398
+#: apps/courses/views.py:396 apps/courses/views.py:422
+#: apps/courses/views.py:440
 msgid "Review"
 msgstr "Отзыв"
 
@@ -96,8 +162,9 @@ msgstr "Отзыв"
 #, python-format
 msgid "%d object was successfully soft deleted"
 msgid_plural "%d objects were successfully soft deleted"
-msgstr[0] "%d объект успешно мягко удалён"
-msgstr[1] "%d объектов успешно мягко удалено"
+msgstr[0] "%d объект успешно перемещён в удалённые"
+msgstr[1] "%d объекта успешно перемещены в удалённые"
+msgstr[2] "%d объектов успешно перемещено в удалённые"
 
 #: apps/lessons/models.py:26
 msgid "Lesson title"
@@ -153,7 +220,7 @@ msgstr "Порядок блока урока"
 
 #: apps/lessons/models.py:95
 msgid "Lesson block payload"
-msgstr "Содержимое блока урока"
+msgstr "Данные блока урока"
 
 #: apps/lessons/models.py:120
 msgid "Test question"
@@ -183,17 +250,29 @@ msgstr "Связанный тестовый вопрос"
 msgid "Test question answers"
 msgstr "Ответы на тестовые вопросы"
 
+#: apps/lessons/permissions.py:15 apps/lessons/permissions.py:34
+msgid "Permission denied! You didn't complete this lesson."
+msgstr "Доступ запрещён! Вы не завершили этот урок."
+
+#: apps/lessons/permissions.py:58
+msgid "Permission denied! You are not teacher."
+msgstr "Доступ запрещён! Вы не являетесь преподавателем."
+
+#: apps/lessons/permissions.py:75
+msgid "Permission denied! You are not author of this lesson."
+msgstr "Доступ запрещён! Вы не являетесь автором этого урока."
+
 #: apps/lessons/serializers/lesson_blocks.py:38
 msgid "This order is already used in this lesson."
-msgstr "Этот порядковый номер уже используется в этом уроке."
+msgstr "Этот порядковый номер уже используется в данном уроке."
 
 #: apps/lessons/serializers/lesson_blocks.py:116
 msgid "At least one answer must be marked as correct."
-msgstr "Хотя бы один ответ должен быть отмечен как правильный."
+msgstr "Как минимум один ответ должен быть отмечен как правильный."
 
 #: apps/lessons/serializers/lesson_blocks.py:293
 msgid "Updating lesson block requires lesson ID."
-msgstr "Для обновления блока урока требуется ID урока."
+msgstr "Для обновления блока урока необходимо указать ID урока."
 
 #: settings/base.py:128
 msgid "English"
