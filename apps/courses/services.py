@@ -37,6 +37,3 @@ def refresh_popular_courses_cache() -> list[int]:
         POPULAR_COURSES_CACHE_KEY, popular_ids, POPULAR_COURSES_CACHE_TIMEOUT
     )
     return popular_ids
-
-
-

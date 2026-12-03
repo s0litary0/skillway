@@ -56,6 +56,9 @@ class UserViewSet(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
 
+        user: User = serializer.save()
+        user.set_password(serializer.validated_data["password"])
+        user.save()
         language = get_language() or "en"
 
         transaction.on_commit(
