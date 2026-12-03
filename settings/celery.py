@@ -20,5 +20,9 @@ app.conf.beat_schedule = {
     "auths-flush-expired-tokens-daily":{
         "task": "auths.flush_expired_tokens",
         "schedule": crontab(hour=0, minute=0),
-    }
+    },
+    "close-stale-attempts-hourly": {
+        "task": "attempts.close_stale_attempts",
+        "schedule": crontab(minute=0),
+    },
 }
