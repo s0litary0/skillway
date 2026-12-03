@@ -1,5 +1,7 @@
 from typing import Any
 
+from django.utils.translation import gettext
+
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.request import Request as DRFRequest
 
@@ -10,7 +12,7 @@ from apps.auths.models import User
 class IsLessonCompleted(BasePermission):
     """Allow access only for users that completed given lesson"""
 
-    message = "Permission denied! You didn't complete this lesson."
+    message = gettext("Permission denied! You didn't complete this lesson.")
 
     def has_object_permission(
         self, request: DRFRequest, view: Any, obj: Lesson
@@ -29,7 +31,7 @@ class IsLessonCompleted(BasePermission):
 class IsLessonCompletedOrStaff(BasePermission):
     """Allow access only for users that completed given lesson or staff"""
 
-    message = "Permission denied! You didn't complete this lesson."
+    message = gettext("Permission denied! You didn't complete this lesson.")
 
     def has_object_permission(
         self, request: DRFRequest, view: Any, obj: Lesson
@@ -53,7 +55,7 @@ class IsLessonCompletedOrStaff(BasePermission):
 class IsTeacher(BasePermission):
     """Allow access only if user is enrolled"""
 
-    message = "Permission denied! You are not teacher."
+    message = gettext("Permission denied! You are not teacher.")
 
     def has_permission(self, request: DRFRequest, view: Any) -> bool:
         """Returns True only if user is teacher or readonly"""
@@ -70,7 +72,7 @@ class IsTeacher(BasePermission):
 class IsLessonOwner(BasePermission):
     """Allow acces only if user is author of this lesson"""
 
-    message = "Permission denied! You are not author of this lesson."
+    message = gettext("Permission denied! You are not author of this lesson.")
 
     def has_object_permission(self, request: DRFRequest, view: Any, obj: Lesson) -> bool:
         """Returns True iff user is lesson author"""

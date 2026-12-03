@@ -1,22 +1,29 @@
 msgid ""
 msgstr ""
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 12:34+0000\n"
 "Language: kk\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Email already exists."
+#: apps/auths/serializers/users.py:40
+#, fuzzy
+#| msgid "Email already exists."
+msgid "Email already exists"
 msgstr "Бұл электрондық пошта бұрыннан қолданылады."
 
+#: apps/auths/serializers/users.py:69
 msgid "Invalid email or password."
 msgstr "Электрондық пошта немесе құпиясөз қате."
 
+#: apps/auths/views.py:51 apps/auths/views.py:95
 msgid "Too many requests. Try again later."
 msgstr "Сұраулар тым көп. Кейінірек қайталап көріңіз"
 
-msgid "Welcome to Skillway!"
-msgstr "Skillway-ге қош келдіңіз"
+#~ msgid "Welcome to Skillway!"
+#~ msgstr "Skillway-ге қош келдіңіз"
 
-msgid "Your account has been created successfully."
-msgstr "Сіздің аккаунтыңыз сәтті құрылды."
+#~ msgid "Your account has been created successfully."
+#~ msgstr "Сіздің аккаунтыңыз сәтті құрылды."

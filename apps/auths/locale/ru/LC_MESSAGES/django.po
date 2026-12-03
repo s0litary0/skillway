@@ -1,21 +1,29 @@
 msgid ""
 msgstr ""
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 12:35+0000\n"
 "Language: ru\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "Email already exists."
+#: apps/auths/serializers/users.py:40
+#, fuzzy
+#| msgid "Email already exists."
+msgid "Email already exists"
 msgstr "Этот email уже используется."
 
+#: apps/auths/serializers/users.py:69
 msgid "Invalid email or password."
 msgstr "Неверный email или пароль."
 
+#: apps/auths/views.py:51 apps/auths/views.py:95
 msgid "Too many requests. Try again later."
 msgstr "Слишком много запросов. Повторите попытку позже."
 
-msgid "Welcome to Skillway!"
-msgstr "Добро пожаловать в Skillway!"
+#~ msgid "Welcome to Skillway!"
+#~ msgstr "Добро пожаловать в Skillway!"
 
-msgid "Your account has been created successfully."
-msgstr "Ваш аккаунт успешно создан."
+#~ msgid "Your account has been created successfully."
+#~ msgstr "Ваш аккаунт успешно создан."
