@@ -7,6 +7,8 @@ from apps.attempts.models import (
 )
 from apps.lessons.models import TestQuestion, TestQuestionAnswer
 
+from django.db import IntegrityError 
+from django.utils.translation import gettext as _
 
 def validate_answer(
     user,
@@ -26,7 +28,7 @@ def validate_answer(
     ).first()
 
     if attempt is None:
-        raise ValueError("Attempt not found.")
+        raise ValueError(_("Attempt not found."))
 
     question = TestQuestion.objects.filter(
         pk=question_id,
@@ -35,7 +37,7 @@ def validate_answer(
     ).first()
 
     if question is None:
-        raise ValueError("Question not found in this attempt's block.")
+        raise ValueError(_("Question not found in this attempt's block."))
 
     selected_answer = TestQuestionAnswer.objects.filter(
         pk=selected_answer_id,
@@ -44,35 +46,48 @@ def validate_answer(
     ).first()
 
     if selected_answer is None:
-        raise ValueError("Selected answer not found for this question.")
+        raise ValueError(_("Selected answer not found for this question."))
 
     return attempt, question, selected_answer
 
 
+def _lock_open_attempt(attempt_id):
+    attempt = TestQuestionAttempt.objects.select_for_update().get(pk=attempt_id)
+    if attempt.status != TestQuestionAttempt.Status.IN_PROGRESS:
+        raise ValueError(_("This attempt is already completed."))
+
+
 @transaction.atomic
-def submit_answer(
-    user,
-    attempt_id: int,
-    question_id: int,
-    selected_answer_id: int,
-) -> TestQuestionAttemptAnswer:
-    """
-    Submit an answer to a question within a user's attempt.
-    """
-
-    attempt, question, selected_answer = validate_answer(
-        user=user,
-        attempt_id=attempt_id,
-        question_id=question_id,
-        selected_answer_id=selected_answer_id,
+def submit_answer(user, attempt_id, question_id, selected_answer_id):
+    """Save a new answer within an open attempt."""
+    attempt, question, option = validate_answer(
+        user, attempt_id, question_id, selected_answer_id
     )
+    _lock_open_attempt(attempt.pk)
+    try:
+        with transaction.atomic():
+            return TestQuestionAttemptAnswer.objects.create(
+                test_question_attempt=attempt,
+                test_question=question,
+                selected_options=option.pk,
+                is_correct=option.is_correct,
+            )
+    except IntegrityError:
+        raise ValueError(_("This question is already answered."))
 
-    return TestQuestionAttemptAnswer.objects.create(
-        test_question_attempt=attempt,
-        test_question=question,
-        selected_options=selected_answer.id,
-        is_correct=selected_answer.is_correct,
+
+@transaction.atomic
+def update_answer(user, answer, selected_answer_id):
+    """Change the selected option while the attempt is open."""
+    _attempt, _question, option = validate_answer(
+        user, answer.test_question_attempt_id, answer.test_question_id,
+        selected_answer_id,
     )
+    _lock_open_attempt(answer.test_question_attempt_id)
+    answer.selected_options = option.pk
+    answer.is_correct = option.is_correct
+    answer.save(update_fields=["selected_options", "is_correct"])
+    return answer
 
 
 def get_attempt_answers(attempt_id: int, user):

@@ -1,0 +1,4369 @@
+=== ./.env.example ===
+SKILLWAY_SECRET_KEY=
+SKILLWAY_ENV_ID=
+SKILLWAY_POSTGRES_DB=
+SKILLWAY_POSTGRES_USER=
+SKILLWAY_POSTGRES_PASSWORD=
+SKILLWAY_POSTGRES_HOST=
+SKILLWAY_POSTGRES_PORT=
+=== ./apps/abstracts/admin.py ===
+from django.contrib.admin import site
+
+
+site.disable_action("delete_selected")
+site.empty_value_display = "---"
+
+=== ./apps/abstracts/apps.py ===
+from django.apps import AppConfig
+
+
+class AbstractsConfig(AppConfig):
+    name = 'apps.abstracts'
+
+=== ./apps/abstracts/decorators.py ===
+from functools import wraps
+from typing import Any, Callable, Optional, Type, TypeVar
+
+from django.db.models import Model, Manager, QuerySet
+from django.utils.translation import gettext as _
+
+from rest_framework.request import Request as DRFRequest
+from rest_framework.response import Response as DRFResponse
+from rest_framework.serializers import Serializer
+from django_ratelimit.core import get_usage
+from rest_framework.status import (
+    HTTP_400_BAD_REQUEST,
+    HTTP_404_NOT_FOUND,
+    HTTP_429_TOO_MANY_REQUESTS,
+)
+
+T = TypeVar("T", bound=Model)
+
+def validate_serializer_data(
+    serializer_class: Type[Serializer],
+    many: bool = False,
+) -> Callable:
+    """Decorator to preprocess the request data validation"""
+
+    def decorator(func: Callable[..., DRFResponse]) -> Callable:
+
+        @wraps(func)
+        def wrapper(
+            self,
+            request: DRFRequest,
+            *args: Any,
+            **kwargs: Any,
+        ) -> DRFResponse:
+            """Validate the request data using the provided serializer class."""
+
+            local_context: dict[str, Any] = {"request": request}
+
+            if request.method in ("POST", "PUT", "PATCH"):
+                data = request.data
+            else:
+                data = request.query_params
+
+            if "pk" in kwargs:
+                local_context["pk"] = int(kwargs["pk"])
+
+            if "object" in kwargs:
+                local_context["object"] = kwargs["object"]
+
+            serializer: Serializer = serializer_class(
+                instance=local_context.get("object"),
+                data=data,
+                context=local_context,
+                many=many,
+                partial=request.method == "PATCH",
+            )
+            if serializer.is_valid():
+                kwargs["validated_data"] = serializer.validated_data.copy()
+                kwargs["serializer"] = serializer
+                return func(self, request, *args, **kwargs)
+
+            return DRFResponse(
+                data=serializer.errors,
+                status=HTTP_400_BAD_REQUEST,
+            )
+
+        return wrapper
+
+    return decorator
+
+
+def find_queryset_object_by_query_pk(
+    queryset: QuerySet[T] | Manager[T],
+    entity_name: str,
+) -> Callable:
+    """Decorator to find an object by its pk in the queryset.
+    
+    - entity_name: the name of the entity which will be used in the error message.
+    """
+
+    def decorator(func: Callable[..., DRFResponse]) -> Callable:
+
+        @wraps(func)
+        def wrapper(
+            self,
+            request: DRFRequest,
+            *args: Any,
+            **kwargs: Any,
+        ) -> DRFResponse:
+            """Get the object from the queryset and pass it to the view. if the obj is not found return 404"""
+
+            pk: Optional[str] = kwargs.get("pk", None)
+            if not pk:
+                return DRFResponse(
+                    data={"details": [_("%(entity)s ID is required.") % {"entity": entity_name}]},
+                    status=HTTP_400_BAD_REQUEST,
+                )
+
+            if not str(pk).isdigit():
+                return DRFResponse(
+                    data={"details": [_("%(entity)s ID must be a number.") % {"entity": entity_name}]},
+                    status=HTTP_400_BAD_REQUEST,
+                )
+
+            try:
+                kwargs["object"] = queryset.get(pk=pk)
+                return func(self, request, *args, **kwargs)
+            except queryset.model.DoesNotExist:
+                return DRFResponse(
+                    data={
+                        "details": [
+                            _("%(entity)s with ID %(pk)s hasn't been found.")
+                            % {"entity": entity_name, "pk": pk}
+                        ]
+                    },
+                    status=HTTP_404_NOT_FOUND,
+                )
+            except queryset.model.MultipleObjectsReturned:
+                return DRFResponse(
+                    data={
+                        "details": [
+                            _("Multiple %(entity)s objects returned for ID %(pk)s.")
+                            % {"entity": entity_name, "pk": pk}
+                        ]
+                    },
+                    status=HTTP_400_BAD_REQUEST,
+                )
+
+        return wrapper
+
+    return decorator
+
+
+def throttle(rate: str, key: str = "user_or_ip") -> Callable:
+    """
+    Decorator to limit the number of requests to an endpoint.
+
+    - rate: "5/m" (also /s, /h, /d)
+    - key: "user", "ip" or "user_or_ip"
+    """
+
+    def decorator(func: Callable) -> Callable:
+
+        @wraps(func)
+        def wrapper(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+            """Count the request, answer 429 if the limit is over."""
+
+            usage: Optional[dict[str, Any]] = get_usage(
+                request,
+                # every endpoint has its own counter: ReviewViewSet.create
+                group=func.__qualname__,
+                key=key,
+                rate=rate,
+                increment=True,
+            )
+            if usage is not None and usage["should_limit"]:
+                retry_after: int = usage["time_left"]
+                response = DRFResponse(
+                    data={
+                        "detail": _("Too many requests. Please try again later."),
+                        "retry_after": retry_after,
+                    },
+                    status=HTTP_429_TOO_MANY_REQUESTS,
+                )
+                response["Retry-After"] = retry_after
+                return response
+            return func(self, request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator
+=== ./apps/abstracts/filters.py ===
+from collections.abc import Iterable
+from typing import Any
+
+from django.contrib.admin import SimpleListFilter
+from django.db.models import QuerySet
+
+
+class IsDeletedFilter(SimpleListFilter):
+    title = "Is deleted"
+    parameter_name = "is_deleted"
+
+    DELETED_KEY = "deleted"
+    NOTDELETED_KEY = "not-deleted"
+
+
+    def lookups(self, request: Any, model_admin: Any) -> Iterable[tuple[str, str]]: # type: ignore
+        return [
+            (self.DELETED_KEY, "Deleted"),
+            (self.NOTDELETED_KEY, "Not Deleted")
+        ]
+
+    def queryset(self, request: Any, queryset: QuerySet[Any, Any]) -> QuerySet[Any, Any] | None:
+        if self.value() == self.DELETED_KEY:
+            return queryset.filter(deleted_at__isnull=False)
+        if self.value() == self.NOTDELETED_KEY:
+            return queryset.filter(deleted_at__isnull=True)
+        return queryset.all()
+=== ./apps/abstracts/migrations/__init__.py ===
+
+=== ./apps/abstracts/mixins.py ===
+from typing import Any, Optional, Type
+
+from rest_framework.pagination import BasePagination
+from rest_framework.request import Request as DRFRequest
+from rest_framework.response import Response as DRFResponse
+from rest_framework.serializers import Serializer
+from rest_framework.status import HTTP_200_OK
+
+
+class DRFResponseMixin:
+    """Mixin to get DRF response"""
+
+    def get_drf_response(
+        self,
+        request: DRFRequest,
+        data: Any,
+        serializer_class: Type[Serializer],
+        many: bool = False,
+        paginator: Optional[BasePagination] = None,
+        status_code: int = HTTP_200_OK,
+    ) -> DRFResponse:
+        """Serialize data"""
+
+        serializer_context: dict[str, Any] = {"request": request}
+
+        if paginator and many:
+            objects: list = paginator.paginate_queryset(
+                queryset=data, request=request, view=self
+            )
+            serializer: Serializer = serializer_class(
+                objects, many=many, context=serializer_context
+            )
+            return paginator.get_paginated_response(serializer.data)
+
+        serializer = serializer_class(
+            data, many=many, context=serializer_context
+        )
+        return DRFResponse(data=serializer.data, status=status_code)
+=== ./apps/abstracts/models.py ===
+from typing import Any
+
+from django.db.models import (
+    Model, 
+    DateTimeField
+)
+from django.utils import timezone as django_timezone
+
+
+class AbstractBaseModel(Model):
+    """AbstractBaseModel with created_at and deleted_at fields"""
+
+    created_at = DateTimeField(auto_now_add=True)
+    deleted_at = DateTimeField(null=True, blank=True)
+
+    class Meta: 
+        """Meta class for AbstractBaseModel"""
+        abstract = True
+
+    def delete(self, *args: tuple[Any, ...], **kwargs: dict[Any, Any]) -> None:  # type: ignore
+        self.deleted_at = django_timezone.now()
+        self.save(update_fields=["deleted_at"])
+    
+
+=== ./apps/abstracts/paginators.py ===
+from rest_framework.pagination import PageNumberPagination
+
+
+class DefaultPagination(PageNumberPagination):
+    """Default paginator for all the list endpoints"""
+
+    page_size = 10
+    page_size_query_param = "page_size"
+    max_page_size = 100
+=== ./apps/abstracts/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/abstracts/views.py ===
+from django.shortcuts import render
+
+# Create your views here.
+
+=== ./apps/abstracts/__init__.py ===
+
+=== ./apps/attempts/admin.py ===
+from django.contrib import admin
+from apps.attempts.models import TestQuestionAttempt, TestQuestionAttemptAnswer
+
+@admin.register(TestQuestionAttempt)
+class TestQuestionAttemptAdmin(admin.ModelAdmin):
+    list_display=["id", "user", "test_question_block", "status", "created_at", "deleted_at"]
+    list_filter = ["status", "created_at"]
+    search_fields=["user__email", "test_question_block__name"]
+
+@admin.register(TestQuestionAttemptAnswer)
+class TestQuestionAttemptAnswerAdmin(admin.ModelAdmin):
+    list_display = ["id", "test_question_attempt", "test_question", "selected_options", "is_correct", "created_at"]
+    list_filter = ["is_correct", "created_at"]
+    search_fields = ["test_question_attempt__user__email", "test_question__question"]
+=== ./apps/attempts/apps.py ===
+from django.apps import AppConfig
+
+
+class AttemptsConfig(AppConfig):
+    name = 'apps.attempts'
+
+=== ./apps/attempts/migrations/0001_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = []
+
+    operations = [
+        migrations.CreateModel(
+            name="TestQuestionAttempt",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("status", models.CharField(default="in_progress", max_length=20)),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
+        migrations.CreateModel(
+            name="TestQuestionAttemptAnswer",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("selected_options", models.IntegerField()),
+                ("is_correct", models.BooleanField(default=False)),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
+    ]
+
+=== ./apps/attempts/migrations/0002_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+import django.db.models.deletion
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        ("attempts", "0001_initial"),
+        ("lessons", "0001_initial"),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.AddField(
+            model_name="testquestionattempt",
+            name="test_question_block",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="test_attempts",
+                to="lessons.lessonblock",
+            ),
+        ),
+        migrations.AddField(
+            model_name="testquestionattempt",
+            name="user",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="test_attempts",
+                to=settings.AUTH_USER_MODEL,
+            ),
+        ),
+        migrations.AddField(
+            model_name="testquestionattemptanswer",
+            name="test_question",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="attempt_answers",
+                to="lessons.testquestion",
+            ),
+        ),
+        migrations.AddField(
+            model_name="testquestionattemptanswer",
+            name="test_question_attempt",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="answers",
+                to="attempts.testquestionattempt",
+            ),
+        ),
+    ]
+
+=== ./apps/attempts/migrations/0003_alter_testquestionattempt_status.py ===
+# Generated by Django 6.1.2 on 2026-12-03 10:45
+
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ('attempts', '0002_initial'),
+    ]
+
+    operations = [
+        migrations.AlterField(
+            model_name='testquestionattempt',
+            name='status',
+            field=models.CharField(choices=[('in_progress', 'In progress'), ('completed', 'Completed')], default='in_progress', max_length=20),
+        ),
+    ]
+
+=== ./apps/attempts/migrations/__init__.py ===
+
+=== ./apps/attempts/models.py ===
+from django.db import models
+from django.conf import settings
+from apps.abstracts.models import AbstractBaseModel
+from django.utils.translation import gettext_lazy as _
+
+class TestQuestionAttempt(AbstractBaseModel):
+    """Model of the questions block attempt by the user"""
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", _("In progress")
+        COMPLETED = "completed", _("Completed")
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="test_attempts",
+    )
+    test_question_block = models.ForeignKey(
+        "lessons.LessonBlock",
+        on_delete=models.CASCADE,
+        related_name="test_attempts",
+    )
+    status=models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.IN_PROGRESS,
+    )
+    def __str__(self):
+        return f"Test attempt of the user {self.user.email} in block {self.test_question_block}"
+
+class TestQuestionAttemptAnswer(AbstractBaseModel):
+    """Model of the response to certain one question in the attempt"""
+    test_question_attempt = models.ForeignKey(
+        TestQuestionAttempt,
+        on_delete=models.CASCADE,
+        related_name="answers"
+    )
+    test_question = models.ForeignKey(
+        "lessons.TestQuestion",
+        on_delete=models.CASCADE,
+        related_name="attempt_answers"
+    )
+    selected_options = models.IntegerField()
+    is_correct = models.BooleanField(
+        default=False
+    )
+
+    def __str__(self):
+        return f"Response to the question '{self.test_question}' from the user {self.test_question_attempt.user.email}"
+
+=== ./apps/attempts/services/answer_service.py ===
+
+from django.db import transaction
+
+from apps.attempts.models import (
+    TestQuestionAttempt,
+    TestQuestionAttemptAnswer,
+)
+from apps.lessons.models import TestQuestion, TestQuestionAnswer
+
+
+def validate_answer(
+    user,
+    attempt_id: int,
+    question_id: int,
+    selected_answer_id: int,
+):
+    """
+    Validate attempt, question and selected answer.
+    """
+
+    attempt = TestQuestionAttempt.objects.filter(
+        pk=attempt_id,
+        user=user,
+        deleted_at__isnull=True,
+        test_question_block__deleted_at__isnull=True,
+    ).first()
+
+    if attempt is None:
+        raise ValueError("Attempt not found.")
+
+    question = TestQuestion.objects.filter(
+        pk=question_id,
+        block=attempt.test_question_block,
+        deleted_at__isnull=True,
+    ).first()
+
+    if question is None:
+        raise ValueError("Question not found in this attempt's block.")
+
+    selected_answer = TestQuestionAnswer.objects.filter(
+        pk=selected_answer_id,
+        test_question=question,
+        deleted_at__isnull=True,
+    ).first()
+
+    if selected_answer is None:
+        raise ValueError("Selected answer not found for this question.")
+
+    return attempt, question, selected_answer
+
+
+@transaction.atomic
+def submit_answer(
+    user,
+    attempt_id: int,
+    question_id: int,
+    selected_answer_id: int,
+) -> TestQuestionAttemptAnswer:
+    """
+    Submit an answer to a question within a user's attempt.
+    """
+
+    attempt, question, selected_answer = validate_answer(
+        user=user,
+        attempt_id=attempt_id,
+        question_id=question_id,
+        selected_answer_id=selected_answer_id,
+    )
+
+    return TestQuestionAttemptAnswer.objects.create(
+        test_question_attempt=attempt,
+        test_question=question,
+        selected_options=selected_answer.id,
+        is_correct=selected_answer.is_correct,
+    )
+
+
+def get_attempt_answers(attempt_id: int, user):
+    """
+    Get all active answers belonging to a user's attempt.
+    """
+
+    return (
+        TestQuestionAttemptAnswer.objects
+        .filter(
+            test_question_attempt__pk=attempt_id,
+            test_question_attempt__user=user,
+            test_question_attempt__deleted_at__isnull=True,
+            test_question__deleted_at__isnull=True,
+            deleted_at__isnull=True,
+        )
+        .select_related("test_question_attempt", "test_question")
+        .order_by("created_at")
+    )
+
+
+def get_answer_by_id(answer_id: int, user) -> TestQuestionAttemptAnswer:
+    """
+    Get an active answer belonging to a specific user.
+    """
+
+    return TestQuestionAttemptAnswer.objects.get(
+        pk=answer_id,
+        test_question_attempt__user=user,
+        test_question_attempt__deleted_at__isnull=True,
+        test_question__deleted_at__isnull=True,
+        deleted_at__isnull=True,
+    )
+
+=== ./apps/attempts/services/attempt_service.py ===
+
+from django.db import transaction
+
+from apps.attempts.models import TestQuestionAttempt
+from apps.lessons.models import LessonBlock
+
+
+@transaction.atomic
+def create_attempt(user, block_id: int) -> TestQuestionAttempt:
+    """
+    Create a new attempt for a test questions block.
+    """
+
+    block = LessonBlock.objects.filter(
+        pk=block_id,
+        deleted_at__isnull=True,
+    ).first()
+
+    if block is None:
+        raise ValueError("Test question block not found.")
+
+    if block.type != LessonBlock.Type.TEST_QUESTIONS:
+        raise ValueError("This block is not a test questions block.")
+
+    return TestQuestionAttempt.objects.create(
+        user=user,
+        test_question_block=block,
+    )
+
+
+def get_attempt_by_id(attempt_id: int) -> TestQuestionAttempt:
+    """
+    Get an active attempt by its ID.
+    """
+
+    return TestQuestionAttempt.objects.get(
+        pk=attempt_id,
+        deleted_at__isnull=True,
+    )
+
+
+def get_user_attempts(user):
+    """
+    Get all active attempts belonging to a user.
+    """
+
+    return (
+        TestQuestionAttempt.objects
+        .filter(
+            user=user,
+            deleted_at__isnull=True,
+            test_question_block__deleted_at__isnull=True,
+        )
+        .select_related("test_question_block")
+        .order_by("-created_at")
+    )
+
+
+def get_user_attempt_by_id(
+    user,
+    attempt_id: int,
+) -> TestQuestionAttempt:
+    """
+    Get an active attempt belonging to a specific user.
+    """
+
+    return TestQuestionAttempt.objects.get(
+        pk=attempt_id,
+        user=user,
+        deleted_at__isnull=True,
+        test_question_block__deleted_at__isnull=True,
+    )
+
+
+@transaction.atomic
+def delete_attempt(attempt: TestQuestionAttempt) -> None:
+    """
+    Soft-delete an attempt.
+    """
+
+    attempt.delete()
+
+=== ./apps/attempts/services/result_service.py ===
+
+from django.db.models import Count, Q
+
+from apps.attempts.models import TestQuestionAttempt
+from apps.lessons.models import TestQuestion
+
+
+def get_attempt_result(attempt_id: int, user) -> dict:
+    """
+    Calculate the result of a user's test attempt.
+    """
+
+    attempt = TestQuestionAttempt.objects.filter(
+        pk=attempt_id,
+        user=user,
+        deleted_at__isnull=True,
+        test_question_block__deleted_at__isnull=True,
+    ).first()
+
+    if attempt is None:
+        raise ValueError("Attempt not found.")
+
+    total_questions = TestQuestion.objects.filter(
+        block=attempt.test_question_block,
+        deleted_at__isnull=True,
+    ).count()
+
+    answers = attempt.answers.filter(
+        deleted_at__isnull=True,
+        test_question__deleted_at__isnull=True,
+    )
+
+    answer_stats = answers.aggregate(
+        total_answered=Count("id"),
+        correct_answers=Count(
+            "id",
+            filter=Q(is_correct=True),
+        ),
+    )
+
+    total_answered = answer_stats["total_answered"]
+    correct_answers = answer_stats["correct_answers"]
+    incorrect_answers = total_answered - correct_answers
+
+    percentage = (
+        round(correct_answers / total_questions * 100, 2)
+        if total_questions > 0
+        else 0
+    )
+
+    return {
+        "attempt_id": attempt.id,
+        "total_questions": total_questions,
+        "total_answered": total_answered,
+        "correct_answers": correct_answers,
+        "incorrect_answers": incorrect_answers,
+        "unanswered_questions": total_questions - total_answered,
+        "percentage": percentage,
+    }
+
+=== ./apps/attempts/services/__init__.py ===
+
+=== ./apps/attempts/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/attempts/views.py ===
+from django.shortcuts import render
+
+# Create your views here.
+
+=== ./apps/attempts/__init__.py ===
+
+=== ./apps/auths/admin.py ===
+from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
+
+from apps.auths.models import User
+# Register your models here.
+class UserCreateform(AdminUserCreationForm):
+    class Meta:
+        model = User
+        fields = ["email"]
+
+    def clean_email(self) -> str:
+        return self.cleaned_data["email"].lower()
+
+class UserEditForm(UserChangeForm):
+    class Meta:
+        model = User
+        fields = "__all__"
+    def clean_email(self) -> str:
+        return self.cleaned_data["email"].lower()
+
+@admin.register(User)
+class UserAdmin(DjangoUserAdmin):
+
+    form = UserEditForm
+    add_form = UserCreateform
+
+    list_display = ["id", "email", "first_name", "last_name", "is_staff", "is_active", "created_at", "deleted_at"]
+    list_display_links = ["id", "email"]
+    list_filter = ["is_staff", "is_superuser", "is_active"]
+    search_fields = ["email", "first_name", "last_name", ]
+    ordering = ["-created_at"]
+    readonly_fields = ["last_login", "created_at", "deleted_at"]
+
+    fieldsets = [
+        ("General", {"fields": ["email", "password"]}),
+        ("Profile", {"fields": ["first_name", "last_name"]}),
+        ("Permissions", {"fields": ["is_active", "is_staff", "is_superuser", "groups", "user_permissions"]}),
+        ("Timestamps", {"fields": ["last_login", "created_at", "deleted_at"]}),
+
+    ]
+
+    add_fieldsets = [
+        ("General", {"fields": ["email", "usable_password", "password1", "password2"]}),    ]
+=== ./apps/auths/apps.py ===
+from django.apps import AppConfig
+
+
+class AuthsConfig(AppConfig):
+    name = 'apps.auths'
+
+=== ./apps/auths/migrations/0001_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+import apps.auths.models
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        ("auth", "0012_alter_user_first_name_max_length"),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="User",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("password", models.CharField(max_length=128, verbose_name="password")),
+                (
+                    "last_login",
+                    models.DateTimeField(
+                        blank=True, null=True, verbose_name="last login"
+                    ),
+                ),
+                (
+                    "is_superuser",
+                    models.BooleanField(
+                        default=False,
+                        help_text="Designates that this user has all permissions without explicitly assigning them.",
+                        verbose_name="superuser status",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("email", models.EmailField(max_length=254, unique=True)),
+                ("first_name", models.CharField(blank=True, max_length=150)),
+                ("last_name", models.CharField(blank=True, max_length=150)),
+                (
+                    "avatar",
+                    models.ImageField(blank=True, null=True, upload_to="photos/users/"),
+                ),
+                ("bio", models.TextField(blank=True)),
+                ("is_active", models.BooleanField(default=True)),
+                ("is_staff", models.BooleanField(default=False)),
+                (
+                    "groups",
+                    models.ManyToManyField(
+                        blank=True,
+                        help_text="The groups this user belongs to. A user will get all permissions granted to each of their groups.",
+                        related_name="user_set",
+                        related_query_name="user",
+                        to="auth.group",
+                        verbose_name="groups",
+                    ),
+                ),
+                (
+                    "user_permissions",
+                    models.ManyToManyField(
+                        blank=True,
+                        help_text="Specific permissions for this user.",
+                        related_name="user_set",
+                        related_query_name="user",
+                        to="auth.permission",
+                        verbose_name="user permissions",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name": "user",
+                "verbose_name_plural": "users",
+                "ordering": ["-created_at"],
+            },
+            managers=[
+                ("objects", apps.auths.models.UserManager()),
+            ],
+        ),
+    ]
+
+=== ./apps/auths/migrations/__init__.py ===
+
+=== ./apps/auths/models.py ===
+from typing import Any
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin, User
+from django.db.models import (
+    BooleanField,
+    CharField,
+    EmailField,
+    ImageField,
+    TextField,
+)
+from django.utils import timezone as django_timezone
+
+from apps.abstracts.models import AbstractBaseModel
+# Create your models here.
+class UserManager(BaseUserManager):
+
+    use_in_migrations = True
+
+    def _create_user(self, email, password, **extra_fields: Any) -> User:
+        if not email:
+            raise ValueError
+        email = self.normalize_email(email).lower()
+        user = self.model(email=email, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self,
+                    email: str,
+                    password: str | None = None,
+                    **extra_fields: Any) -> User:
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra_fields)
+
+    def create_superuser(self,
+                         email: str,
+                         password: str| None = None,
+                         **extra_fields: Any,) -> "User":
+                         extra_fields.setdefault("is_staff", True)
+                         extra_fields.setdefault("is_superuser", True)
+
+                         if extra_fields.get("is_staff") is not True:
+                             raise ValueError("Superuser must have is_staff = True")
+                         if extra_fields.get("is_superuser") is not True:
+                             raise ValueError("Superuser must have is_superuser = True")
+
+                         return self._create_user(email, password, **extra_fields)
+
+class User(AbstractBaseUser, PermissionsMixin, AbstractBaseModel):
+
+    EMAIL_MAX_LENGTH = 254
+    NAME_MAX_LENGTH = 150
+
+    email = EmailField(max_length=EMAIL_MAX_LENGTH, unique=True)
+    first_name = CharField(max_length=NAME_MAX_LENGTH, blank=True)
+    last_name = CharField(max_length=NAME_MAX_LENGTH, blank=True)
+    avatar = ImageField(upload_to="photos/users/", blank=True, null=True)
+    bio = TextField(blank=True)
+    is_active = BooleanField(default=True)
+    is_staff = BooleanField(default=False)
+
+    objects = UserManager()
+
+    EMAIL_FIELD = "email"
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS: list[str] = []
+
+    class Meta:
+        verbose_name = "user"
+        verbose_name_plural = "users"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+            return self.email
+
+    def get_full_name(self) -> str:
+        full_name = f"{self.first_name} {self.last_name}".strip()
+        return full_name or self.email
+    def get_short_name(self) -> str:
+        return self.first_name or self.email
+
+    def delete(self, *args, **kwargs: dict[Any, Any]) -> None:
+
+        self.is_active = False
+        self.deleted_at = django_timezone.now()
+        self.save(update_fields=["is_active", "deleted_at"])
+
+=== ./apps/auths/permissions.py ===
+from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
+from rest_framework.views import APIView
+
+from apps.auths.models import User
+
+
+class IsUserOwner(BasePermission):
+    def has_object_permission(
+                              self,
+                              request: Request,
+                              view: APIView,
+                              obj: User,
+    )-> bool:
+        return request.user.pk == obj.pk
+
+=== ./apps/auths/serializers/users.py ===
+from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.db import IntegrityError, transaction
+from django.utils.translation import gettext_lazy as _
+from rest_framework import serializers
+
+from apps.auths.models import User
+
+class UserDetailSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "avatar",
+            "bio",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class UserRegisterSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(max_length=User.EMAIL_MAX_LENGTH)
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    class Meta:
+        model = User
+        fields = ("id", "email", "first_name", "last_name", "password")
+        read_only_fields = ("id",)
+
+    def validate_email(self, value: str) -> str:
+        value = value.lower()
+        if User.objects.filter(email__iexact=value).exist():
+            raise serializers.ValidationError(
+                _("Email already exists")
+            )
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        user = User(
+            email=attrs["email"],
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name"),
+        )
+        validate_password(attrs["password"], user=user)
+        return attrs
+
+
+class UserLoginSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=User.EMAIL_MAX_LENGTH)
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate(self, attrs: dict) -> dict:
+        user = authenticate(
+            request=self.context.get("request"),
+            email=attrs["email"].lower(),
+            password=attrs["password"],
+        )
+        if user is None or not user.is_active:
+            raise serializers.ValidationError(
+                _("Invalid email or password.")
+            )
+        attrs["user"] = user
+        return attrs
+
+
+class UserUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "avatar", "bio")
+=== ./apps/auths/serializers/__init__.py ===
+
+=== ./apps/auths/tasks.py ===
+from email import message
+
+from celery import shared_task
+from django.conf import settings
+from django.core.mail import send_mail
+from django.core.management import call_command
+from django.utils import translation
+from django.utils.translation import gettext as _
+
+@shared_task(name="auths.send_welcome_email")
+def send_welcome_email(email: str, language: str) -> None:
+    with translation.override(language):
+        send_mail(
+            subject=("Welcome to Skillway!"),
+            message=("Your account has been created succesfully!"),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+        )
+
+@shared_task(name="auths.flush_expired_tokens")
+def flush_expired_tokens() -> None:
+    call_command("flushexpiredtokens")
+=== ./apps/auths/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/auths/urls.py ===
+from django.urls import path
+from rest_framework.routers import SimpleRouter
+
+from apps.auths.views import CustomTokenRefreshView, UserViewSet
+
+router = SimpleRouter(trailing_slash=False)
+router.register("user", UserViewSet, basename="user")
+
+urlpatterns = router.urls + [
+    path(
+        "token/refresh",
+        CustomTokenRefreshView.as_view(),
+        name="token-refresh",
+    )
+]
+=== ./apps/auths/views.py ===
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.utils.translation import get_language, gettext as _
+from django_ratelimit.decorators import ratelimit
+from rest_framework import status, viewsets, response
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from apps.auths import serializers
+from apps.auths.models import User
+from apps.auths.permissions import IsUserOwner
+from apps.auths.serializers.users import (
+    UserDetailSerializer,
+    UserLoginSerializer,
+    UserUpdateSerializer, UserRegisterSerializer,
+)
+from apps.auths.tasks import send_welcome_email
+# Create your views here.
+
+
+class UserViewSet(viewsets.ViewSet):
+    authentication_classes = (JWTAuthentication,)
+    permission_classes = (IsAuthenticated, IsUserOwner)
+    lookup_value_regex = r"[0-9]+"
+
+    @action(
+        detail=False,
+        methods=("post",),
+        permission_classes=(AllowAny,),
+        authentication_classes=(),
+    )
+    @method_decorator(
+        ratelimit(
+            group="auth.register",
+            key="ip",
+            rate='3/m',
+            method="POST",
+            block=False,
+        )
+    )
+    def register(self, request:Request) -> Response:
+        if getattr(request, "limited", False):
+            return Response(
+                {"detail": _("Too many requests. Try again later.")},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        serializer = UserRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        language = get_language() or "en"
+        transaction.on_commit(
+            lambda: send_welcome_email.apply_async(
+                args=(user.email, language),
+                countdown=10,
+            ),
+            robust=True,
+        )
+        return Response(
+            UserDetailSerializer(user).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=False,
+        methods=("post",),
+        permission_classes=(AllowAny,),
+        authentication_classes=(),
+    )
+    @method_decorator(
+        ratelimit(
+            group="auth.login",
+            key="ip",
+            rate="5/m",
+            method="POST",
+            block=False,
+        )
+    )
+    def login(self, request: Request) -> Response:
+        if getattr(request, "limited", False):
+            return Response(
+                {"detail": _("Too many requests. Try again later.")},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        serializers = UserLoginSerializer(
+            data=request.data,
+            context={"request": request}
+        )
+        serializers.is_valid(raise_exception=True)
+        user = serializers.validated_data["user"]
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            UserDetailSerializer(user).data,
+            headers={
+                "X-Access-Token": str(refresh.access_token),
+                "X-Refresh-Token": str(refresh),
+            },
+        )
+
+    @action(detail=False, methods=("get", "patch"))
+    def me(self, request: Request) -> Response:
+        user = request.user
+        self.check_object_permissions(request, user)
+
+        if request.method == "PATCH":
+            serializers = UserUpdateSerializer(
+                user,
+                data=request.data,
+                partial=True,
+            )
+            serializers.is_valid(raise_exception=True)
+            serializer.save()
+
+        return Response(UserDetailSerializer(user).data)
+
+    def retrieve(self, request: Request, pk=None) -> Response:
+        user = get_object_or_404(User, pk=pk, is_active=True)
+        self.check_object_permissions(request, user)
+        return Response(UserDetailSerializer(user).data)
+
+
+class CustomTokenRefreshView(TokenRefreshView):
+    def post(self, request, *args, **kwargs) -> Response:
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            response["X-Access-Token"] = response.data.pop("access")
+            if "refresh" in response.data:
+                response["X-Refresh-Token"] = response.data.pop("refresh")
+        return response
+=== ./apps/auths/__init__.py ===
+
+=== ./apps/courses/admin.py ===
+from django.contrib import admin
+from apps.courses.models import Category, Course, Review
+# Register your models here.
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ["id", "name", "created_at", "deleted_at"]
+    search_fields = ["name"]
+
+@admin.register(Course)
+class CourseAdmin(admin.ModelAdmin):
+    list_display = ["id", "name", "author", "created_at", "deleted_at"]
+    list_filter = ["categories"]
+    search_fields = ["name", "description"]
+    filter_horizontal = ["categories"]
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ["id", "course", "author", "rating", "created_at", "deleted_at"]
+    list_filter = ["rating"]
+    search_fields = ["comment"]
+
+
+=== ./apps/courses/apps.py ===
+from django.apps import AppConfig
+
+
+class CoursesConfig(AppConfig):
+    name = 'apps.courses'
+
+=== ./apps/courses/migrations/0001_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+import django.db.models.deletion
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="Category",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("name", models.CharField(max_length=100)),
+                ("description", models.TextField(blank=True)),
+            ],
+            options={
+                "verbose_name_plural": "categories",
+            },
+        ),
+        migrations.CreateModel(
+            name="Course",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("name", models.CharField(max_length=200)),
+                ("description", models.TextField()),
+                (
+                    "image",
+                    models.ImageField(
+                        blank=True, null=True, upload_to="photos/courses/"
+                    ),
+                ),
+                (
+                    "author",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="courses",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "categories",
+                    models.ManyToManyField(
+                        related_name="courses", to="courses.category"
+                    ),
+                ),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
+        migrations.CreateModel(
+            name="Review",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("rating", models.PositiveSmallIntegerField()),
+                ("comment", models.TextField(blank=True)),
+                (
+                    "author",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="reviews",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "course",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="reviews",
+                        to="courses.course",
+                    ),
+                ),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
+    ]
+
+=== ./apps/courses/migrations/__init__.py ===
+
+=== ./apps/courses/models.py ===
+from django.db import models
+from django.conf import settings
+from apps.abstracts.models import AbstractBaseModel
+# Create your models here.
+
+class Category(AbstractBaseModel):
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return self.name
+
+class Course(AbstractBaseModel):
+    name = models.CharField(max_length=200)
+    description = models.TextField()
+    image = models.ImageField(upload_to="photos/courses/", blank=True, null=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="courses")
+    categories = models.ManyToManyField(Category, related_name="courses")
+
+    def __str__(self):
+        return self.name
+
+class Review(AbstractBaseModel):
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="reviews")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
+    rating = models.PositiveSmallIntegerField()
+    comment = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"{self.course} - {self.rating}"
+=== ./apps/courses/permissions.py ===
+from typing import Any
+
+from django.utils.translation import gettext_lazy as _
+
+from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.request import Request as DRFRequest
+
+class IsStaffOrReadOnly(BasePermission):
+    """Everybody can read, only staff create, upd or del (categories)"""
+
+    message = _("Permission denied. Only staff can change this data.")
+
+    def has_permission(self, request: DRFRequest, view: Any) -> bool:
+        """Safe methods for everybody, other methods only for staff"""
+
+        if request.method in SAFE_METHODS:
+            return True
+
+        return bool(request.user and request.user.is_authenticated and request.user.is_staff)
+
+    def has_object_permission(self, request: DRFRequest, view: Any, obj: Any) -> bool:
+        """Same rule for the obj"""
+
+        return self.has_permission(request, view)
+
+
+class IsAuthorOrStaff(BasePermission):
+    """Allow changing the object (course, review) only for its author or staff"""
+
+    message = _("Permission denied. You are not the author of this object.")
+
+    def has_permission(self, request: DRFRequest, view: Any) -> bool:
+        """Only athenticated users"""
+
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request: DRFRequest, view: Any, obj: Any) -> bool:
+        """Return true if the user is the author of the object or staff"""
+
+        user = request.user
+
+        return bool(
+            user
+            and user.is_authenticated
+            and (obj.author_id == user.id or user.is_staff)
+        )
+=== ./apps/courses/serializers/authors.py ===
+from rest_framework.serializers import ModelSerializer
+
+from django.contrib.auth import get_user_model
+
+class CourseAuthorSerializer(ModelSerializer):
+    """Short info about the author of the course/review"""
+
+    class Meta:
+        """Meta data of the Serializer"""
+
+        model = get_user_model()
+        fields = ["id", "first_name", "last_name", "avatar"]
+=== ./apps/courses/serializers/categories.py ===
+from django.utils.translation import gettext_lazy as _
+
+from rest_framework.serializers import ModelSerializer, ValidationError
+
+from apps.courses.models import Category
+
+
+class CategoryBaseSerializer(ModelSerializer):
+    """Base serializer for category"""
+
+    class Meta:
+
+        model = Category
+        fields = "__all__"
+
+
+class CategoryListSerializer(CategoryBaseSerializer):
+    """Serializer for listing categories"""
+
+    class Meta(CategoryBaseSerializer.Meta):
+        fields = ["id", "name"]
+
+
+class CategoryDetailSerializer(CategoryBaseSerializer):
+    """serializer for displaying category instance detail"""
+
+    class Meta(CategoryBaseSerializer.Meta):
+        fields = ["id", "name", "description", "created_at"]
+
+
+class CategoryCreateSerializer(CategoryBaseSerializer):
+    """Serializer for creating category instances"""
+
+    class Meta(CategoryBaseSerializer.Meta):
+        fields = ["name", "description"]
+
+    def validate_name(self, value: str) -> str:
+        """Category name must be unique"""
+
+        value = value.strip()
+        categories = Category.objects.filter(
+            name__iexact=value, deleted_at__isnull=True
+        )
+        if self.instance:
+            categories = categories.exclude(pk=self.instance.pk)
+
+        if categories.exists():
+            raise ValidationError(_("Category with this name already exists."))
+        return value
+
+
+class CategoryUpdateSerializer(CategoryCreateSerializer):
+    """serializer for updating category instances"""
+
+    class Meta(CategoryBaseSerializer.Meta):
+        fields = ["name", "description"]
+=== ./apps/courses/serializers/courses.py ===
+from typing import Any
+
+from django.utils.translation import gettext_lazy as _
+
+from rest_framework.serializers import (
+    ModelSerializer,
+    Serializer,
+    CharField,
+    ChoiceField, 
+    FloatField,
+    IntegerField,
+    PrimaryKeyRelatedField,
+    ValidationError,
+)
+
+from apps.courses.serializers.authors import CourseAuthorSerializer
+from apps.courses.models import Category, Course
+from apps.courses.serializers.categories import CategoryListSerializer
+
+
+class CourseBaseSerializer(ModelSerializer):
+    """Base serializer for course model"""
+
+    class Meta:
+
+        model = Course
+        fields = "__all__"
+
+
+class CourseListFiltersSerializer(Serializer):
+    """for course list filters"""
+
+    ORDERING_CHOICES = ("newest", "oldest", "popular", "rating")
+
+    search = CharField(required=False, allow_blank=True)
+    category = IntegerField(required=False, min_value=1)
+    author = IntegerField(required=False, min_value=1)
+    ordering = ChoiceField(choices=ORDERING_CHOICES, default="newest")
+
+
+class CourseListSerializer(CourseBaseSerializer):
+    """for listing courses"""
+
+    author = CourseAuthorSerializer(read_only=True)
+    categories = CategoryListSerializer(many=True, read_only=True)
+    students_count = IntegerField(read_only=True)
+    reviews_count = IntegerField(read_only=True)
+    avg_rating = FloatField(read_only=True)
+
+    class Meta(CourseBaseSerializer.Meta):
+        fields = [
+            "id",
+            "name",
+            "image",
+            "author",
+            "categories",
+            "students_count",
+            "reviews_count",
+            "avg_rating",
+            "created_at",
+        ]
+
+
+class CourseDetailSerializer(CourseBaseSerializer):
+    """for displaying course instance detail"""
+
+    author = CourseAuthorSerializer(read_only=True)
+    categories = CategoryListSerializer(many=True, read_only=True)
+    students_count = IntegerField(read_only=True)
+    reviews_count = IntegerField(read_only=True)
+    avg_rating = FloatField(read_only=True)
+
+    class Meta(CourseBaseSerializer.Meta):
+        fields = [
+            "id",
+            "name",
+            "description",
+            "image",
+            "author",
+            "categories",
+            "students_count",
+            "reviews_count",
+            "avg_rating",
+            "created_at",
+        ]
+
+
+class CourseCreateSerializer(CourseBaseSerializer):
+    """for creating course instances"""
+
+    categories = PrimaryKeyRelatedField(
+        many=True,
+        queryset=Category.objects.filter(deleted_at__isnull=True),
+    )
+
+    class Meta(CourseBaseSerializer.Meta):
+        fields = ["name", "description", "image", "categories"]
+
+    def validate_categories(self, value: list[Category]) -> list[Category]:
+        """course must have at least 1 category"""
+
+        if not value:
+            raise ValidationError(_("Choose at least one category."))
+        return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """The author can't have two courses with the same name"""
+
+        name: str | None = attrs.get("name")
+        if name:
+            courses = Course.objects.filter(
+                author=self.context["request"].user,
+                name__iexact=name.strip(),
+                deleted_at__isnull=True,
+            )
+            if self.instance:
+                courses = courses.exclude(pk=self.instance.pk)
+
+            if courses.exists():
+                raise ValidationError(
+                    {"name": [_("You already have a course with this name.")]}
+                )
+        return super().validate(attrs)
+
+
+class CourseUpdateSerializer(CourseCreateSerializer):
+    """for upd course instances"""
+
+    class Meta(CourseBaseSerializer.Meta):
+        fields = ["name", "description", "image", "categories"]
+=== ./apps/courses/serializers/reviews.py ===
+from typing import Any
+
+from django.utils.translation import gettext_lazy as _
+
+from rest_framework.serializers import (
+    ModelSerializer,
+    Serializer,
+    IntegerField,
+    PrimaryKeyRelatedField,
+    ValidationError,
+)
+
+from apps.courses.serializers.authors import CourseAuthorSerializer
+from apps.courses.models import Course, Review
+from apps.enrollments.models import Enrollment
+
+
+class ReviewBaseSerializer(ModelSerializer):
+    """for review model"""
+
+    class Meta:
+
+        model = Review
+        fields = "__all__"
+        extra_kwargs = {"rating": {"min_value": 1, "max_value": 5}}
+
+
+class ReviewListFiltersSerializer(Serializer):
+    """for review list filters"""
+
+    course = IntegerField(required=False, min_value=1)
+    rating = IntegerField(required=False, min_value=1, max_value=5)
+
+
+class ReviewListSerializer(ReviewBaseSerializer):
+    """for listing reviews"""
+
+    author = CourseAuthorSerializer(read_only=True)
+
+    class Meta(ReviewBaseSerializer.Meta):
+        fields = ["id", "author", "rating", "comment", "created_at"]
+
+
+class ReviewDetailSerializer(ReviewBaseSerializer):
+    """for displaying review instance detail"""
+
+    author = CourseAuthorSerializer(read_only=True)
+
+    class Meta(ReviewBaseSerializer.Meta):
+        fields = ["id", "course", "author", "rating", "comment", "created_at"]
+
+
+class ReviewCreateSerializer(ReviewBaseSerializer):
+    """for creating review instances"""
+
+    course = PrimaryKeyRelatedField(
+        queryset=Course.objects.filter(deleted_at__isnull=True)
+    )
+
+    class Meta(ReviewBaseSerializer.Meta):
+        fields = ["course", "rating", "comment"]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """business rule, only students of the course, one review per student"""
+
+        user = self.context["request"].user
+        course: Course = attrs["course"]
+
+        if course.author_id == user.id:
+            raise ValidationError({"course": [_("You can't review your own course.")]})
+
+        is_student: bool = Enrollment.objects.filter(
+            student=user,
+            course=course,
+            deleted_at__isnull=True,
+        ).exclude(status=Enrollment.Status.DROPPED).exists()
+        if not is_student:
+            raise ValidationError(
+                {"course": [_("Only the students of the course can leave a review.")]}
+            )
+
+        if Review.objects.filter(
+            author=user, course=course, deleted_at__isnull=True
+        ).exists():
+            raise ValidationError({"course": [_("You have already reviewed this course.")]})
+
+        return super().validate(attrs)
+
+
+class ReviewUpdateSerializer(ReviewBaseSerializer):
+    """for updated review instances (course cant be changed)"""
+
+    class Meta(ReviewBaseSerializer.Meta):
+        fields = ["rating", "comment"]
+=== ./apps/courses/serializers/__init__.py ===
+
+=== ./apps/courses/services.py ===
+from django.core.cache import cache
+from django.db.models import Count, Q
+
+from apps.courses.models import Course
+
+
+CATEGORIES_CACHE_KEY: str = "categories:list"
+CATEGORIES_CACHE_TIMEOUT: int = 60 * 5
+
+POPULAR_COURSES_CACHE_KEY: str = "courses:popular_ids"
+POPULAR_COURSES_CACHE_TIMEOUT: int = 60 * 30
+POPULAR_COURSES_LIMIT: int = 10
+
+
+def get_popular_courses_ids() -> list[int]:
+    """IDS of the top courses by the num of students"""
+
+    return list(
+        Course.objects.filter(deleted_at__isnull=True)
+        .annotate(
+            students_count=Count(
+                "enrollments",
+                filter=Q(enrollments__deleted_at__isnull=True),
+                distinct=True,
+            )
+        )
+        .order_by("-students_count", "-id")
+        .values_list("id", flat=True)[:POPULAR_COURSES_LIMIT]
+    )
+
+
+def refresh_popular_courses_cache() -> list[int]:
+    """Count the popular courses and save them in the redis"""
+
+    popular_ids: list[int] = get_popular_courses_ids()
+    cache.set(
+        POPULAR_COURSES_CACHE_KEY, popular_ids, POPULAR_COURSES_CACHE_TIMEOUT
+    )
+    return popular_ids
+
+
+
+
+=== ./apps/courses/tasks.py ===
+from smtplib import SMTPException
+
+from celery import shared_task
+from django.core.mail import send_mail
+
+from apps.courses import services
+from apps.courses.models import Course, Review
+
+
+@shared_task(
+    name="courses.notify_author_about_review",
+    autoretry_for=(SMTPException, ConnectionError),
+    retry_backoff=True,
+    max_retries=3,
+)
+def notify_author_about_review(review_id: int) -> None:
+    """delayed task"""
+
+    review: Review | None = (
+        Review.objects.select_related("course__author", "author")
+        .filter(pk=review_id, deleted_at__isnull=True)
+        .first()
+    )
+    if review is None:
+        return
+
+    author = review.course.author
+    send_mail(
+        subject=f"New review for your course: {review.course.name}",
+        message=(
+            f"{review.author.email} left a review with rating {review.rating} and comment: {review.comment}"
+        ),
+        from_email=None,
+        recipient_list=[author.email],
+    )
+
+
+@shared_task(
+    name="courses.notify_students_course_updated",
+    autoretry_for=(SMTPException, ConnectionError),
+    retry_backoff=True,
+    max_retries=3,
+)
+def notify_students_course_updated(course_id: int) -> int:
+    """"delayed task"""
+
+    course: Course | None = Course.objects.filter(pk=course_id, deleted_at__isnull=True).first()
+    if course is None:
+        return 0
+
+    enrollments = course.enrollments.filter(status="active", deleted_at__isnull=True).select_related("student")
+
+    sent: int = 0
+    for enrollment in enrollments:
+        send_mail(
+            subject=f"Course {course.name} was updated",
+            message="The author of the course you are enrolled in has updated the course. Check it out!",
+            from_email=None,
+            recipient_list=[enrollment.student.email],
+        )
+        sent += 1
+    return sent
+
+
+@shared_task(name="courses.refresh_popular_courses_cache")
+def refresh_popular_courses_cache() -> list[int]:
+    """Count the popular courses and save them in the redis"""
+
+    return services.refresh_popular_courses_cache()
+=== ./apps/courses/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/courses/urls.py ===
+from django.urls import path, include
+
+from rest_framework.routers import DefaultRouter
+
+from apps.courses.views import CategoryViewSet, CourseViewSet, ReviewViewSet
+
+
+router = DefaultRouter(trailing_slash=False)
+router.register(prefix="categories", viewset=CategoryViewSet, basename="category")
+router.register(prefix="courses", viewset=CourseViewSet, basename="course")
+router.register(prefix="reviews", viewset=ReviewViewSet, basename="review")
+
+
+urlpatterns = [
+    path("v1/", include(router.urls)),
+]
+=== ./apps/courses/views.py ===
+from typing import Any
+
+from django.core.cache import cache
+from django.db.models import Avg, Count, Q
+
+from rest_framework.viewsets import ViewSet
+from rest_framework.decorators import action
+from rest_framework.request import Request as DRFRequest
+from rest_framework.response import Response as DRFResponse
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.status import (
+    HTTP_200_OK,
+    HTTP_201_CREATED,
+    HTTP_204_NO_CONTENT,
+)
+
+from apps.abstracts.mixins import DRFResponseMixin
+from apps.abstracts.paginators import DefaultPagination
+from apps.abstracts.decorators import (
+    validate_serializer_data,
+    find_queryset_object_by_query_pk,
+    throttle,
+)
+from apps.courses import services
+from apps.courses.tasks import (
+    notify_author_about_review,
+    notify_students_course_updated,
+)
+from apps.courses.models import Category, Course, Review
+from apps.courses.permissions import IsStaffOrReadOnly, IsAuthorOrStaff
+from apps.courses.serializers.categories import (
+    CategoryListSerializer,
+    CategoryDetailSerializer,
+    CategoryCreateSerializer,
+    CategoryUpdateSerializer,
+)
+from apps.courses.serializers.courses import (
+    CourseListFiltersSerializer,
+    CourseListSerializer,
+    CourseDetailSerializer,
+    CourseCreateSerializer,
+    CourseUpdateSerializer,
+)
+from apps.courses.serializers.reviews import (
+    ReviewListFiltersSerializer,
+    ReviewListSerializer,
+    ReviewDetailSerializer,
+    ReviewCreateSerializer,
+    ReviewUpdateSerializer,
+)
+
+from django.utils.translation import gettext_lazy as _
+
+
+class CategoryViewSet(DRFResponseMixin, ViewSet):
+    """Category ViewSet: everybody reads, only staff changes"""
+
+    queryset = Category.objects.filter(deleted_at__isnull=True)
+    permission_classes = (IsStaffOrReadOnly,)
+
+    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """list all categories"""
+
+        data = cache.get(services.CATEGORIES_CACHE_KEY)
+        if data is None:
+            categories = self.queryset.order_by("name")
+            data = CategoryListSerializer(categories, many=True).data
+            cache.set(
+                services.CATEGORIES_CACHE_KEY,
+                data,
+                services.CATEGORIES_CACHE_TIMEOUT,
+            )
+        return DRFResponse(data=data, status=HTTP_200_OK)
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
+    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Get the category by id"""
+
+        return self.get_drf_response(
+            request=request,
+            data=kwargs["object"],
+            serializer_class=CategoryDetailSerializer,
+        )
+
+    @throttle(rate="10/m")
+    @validate_serializer_data(serializer_class=CategoryCreateSerializer)
+    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Create a new category (staff only)"""
+
+        serializer: CategoryCreateSerializer = kwargs["serializer"]
+        new_category: Category = serializer.save()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
+
+        return self.get_drf_response(
+            request=request,
+            data=new_category,
+            serializer_class=CategoryDetailSerializer,
+            status_code=HTTP_201_CREATED,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
+    @validate_serializer_data(serializer_class=CategoryUpdateSerializer)
+    def partial_update(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Update the category (staff only)"""
+
+        self.check_object_permissions(request=request, obj=kwargs["object"])
+        serializer: CategoryUpdateSerializer = kwargs["serializer"]
+        updated_category: Category = serializer.save()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
+
+        return self.get_drf_response(
+            request=request,
+            data=updated_category,
+            serializer_class=CategoryDetailSerializer,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
+    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Delete the category (staff only)"""
+
+        found_category: Category = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_category)
+        found_category.delete()
+        cache.delete(services.CATEGORIES_CACHE_KEY)
+
+        return DRFResponse(status=HTTP_204_NO_CONTENT)
+
+
+class CourseViewSet(DRFResponseMixin, ViewSet):
+    """Course ViewSet for handling course-related actions"""
+
+    queryset = (
+        Course.objects.filter(deleted_at__isnull=True)
+        .select_related("author")
+        .prefetch_related("categories")
+        .annotate(
+            students_count=Count(
+                "enrollments",
+                filter=Q(enrollments__deleted_at__isnull=True),
+                distinct=True,
+            ),
+            reviews_count=Count(
+                "reviews",
+                filter=Q(reviews__deleted_at__isnull=True),
+                distinct=True,
+            ),
+            avg_rating=Avg("reviews__rating", filter=Q(reviews__deleted_at__isnull=True)),
+        )
+    )
+    pagination_class = DefaultPagination
+
+    ORDERING_MAP: dict[str, str] = {
+        "newest": "-created_at",
+        "oldest": "created_at",
+        "popular": "-students_count",
+        "rating": "-avg_rating",
+    }
+
+    def get_permissions(self):
+        """Permissions for the actions"""
+
+        if self.action in ["list", "retrieve", "reviews", "popular"]:
+            permission_classes = [AllowAny]
+        elif self.action in ["partial_update", "destroy"]:
+            permission_classes = [IsAuthenticated, IsAuthorOrStaff]
+        else:
+            permission_classes = [IsAuthenticated]
+
+        return [permission() for permission in permission_classes]
+
+    @validate_serializer_data(serializer_class=CourseListFiltersSerializer)
+    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """
+        List courses, 10 per page.
+        ?search=<text> ?category=<id> ?author=<id> ?ordering=newest|oldest|popular|rating
+        """
+
+        query_params: dict[str, Any] = kwargs["validated_data"]
+        courses = self.queryset
+
+        search: str | None = query_params.get("search")
+        if search:
+            courses = courses.filter(
+                Q(name__icontains=search) | Q(description__icontains=search)
+            )
+        if "category" in query_params:
+            courses = courses.filter(categories__id=query_params["category"])
+        if "author" in query_params:
+            courses = courses.filter(author_id=query_params["author"])
+
+        courses = courses.order_by(
+            self.ORDERING_MAP[query_params["ordering"]], "-id"
+        )
+
+        return self.get_drf_response(
+            request=request,
+            data=courses,
+            serializer_class=CourseListSerializer,
+            many=True,
+            paginator=self.pagination_class(),
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Get the course by id"""
+
+        return self.get_drf_response(
+            request=request,
+            data=kwargs["object"],
+            serializer_class=CourseDetailSerializer,
+        )
+
+    @validate_serializer_data(serializer_class=CourseCreateSerializer)
+    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Create a new course, the current user becomes the author"""
+
+        serializer: CourseCreateSerializer = kwargs["serializer"]
+        new_course: Course = serializer.save(author=request.user)
+
+        return self.get_drf_response(
+            request=request,
+            data=self.queryset.get(pk=new_course.pk),
+            serializer_class=CourseDetailSerializer,
+            status_code=HTTP_201_CREATED,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    @validate_serializer_data(serializer_class=CourseUpdateSerializer)
+    def partial_update(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Partially update the course (only author or staff)"""
+
+        found_course: Course = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_course)
+        serializer: CourseUpdateSerializer = kwargs["serializer"]
+        serializer.save()
+        notify_students_course_updated.delay(found_course.pk)
+
+        return self.get_drf_response(
+            request=request,
+            data=self.queryset.get(pk=found_course.pk),
+            serializer_class=CourseDetailSerializer,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Delete the course (only author or staff)"""
+
+        found_course: Course = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_course)
+        found_course.delete()
+        cache.delete(services.POPULAR_COURSES_CACHE_KEY)
+
+        return DRFResponse(status=HTTP_204_NO_CONTENT)
+
+    @action(methods=("GET",), detail=False, url_path="my", url_name="my")
+    def my(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Courses which were created by me"""
+
+        return self.get_drf_response(
+            request=request,
+            data=self.queryset.filter(author=request.user).order_by("-created_at"),
+            serializer_class=CourseListSerializer,
+            many=True,
+            paginator=self.pagination_class(),
+        )
+
+    @action(methods=("GET",), detail=False, url_path="popular", url_name="popular")
+    def popular(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Top 10 courses by the number of students"""
+
+        popular_ids: list[int] | None = cache.get(services.POPULAR_COURSES_CACHE_KEY)
+        if popular_ids is None:
+            popular_ids = services.refresh_popular_courses_cache()
+
+        courses_by_id: dict[int, Course] = {
+            course.id: course for course in self.queryset.filter(id__in=popular_ids)
+        }
+        top_courses: list[Course] = [
+            courses_by_id[course_id]
+            for course_id in popular_ids
+            if course_id in courses_by_id
+        ]
+
+        return self.get_drf_response(
+            request=request,
+            data=top_courses,
+            serializer_class=CourseListSerializer,
+            many=True,
+        )
+
+    @action(methods=("GET",), detail=True, url_path="reviews", url_name="reviews")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    def reviews(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Reviews of the course, newest first"""
+
+        found_course: Course = kwargs["object"]
+        course_reviews = (
+            Review.objects.filter(course=found_course, deleted_at__isnull=True)
+            .select_related("author")
+            .order_by("-created_at")
+        )
+
+        return self.get_drf_response(
+            request=request,
+            data=course_reviews,
+            serializer_class=ReviewListSerializer,
+            many=True,
+            paginator=self.pagination_class(),
+        )
+
+
+class ReviewViewSet(DRFResponseMixin, ViewSet):
+    """Review ViewSet for handling review-related actions"""
+
+    queryset = Review.objects.filter(deleted_at__isnull=True).select_related("author")
+    pagination_class = DefaultPagination
+
+    def get_permissions(self):
+        """Permissions for the actions"""
+
+        if self.action in ["list", "retrieve"]:
+            permission_classes = [AllowAny]
+        elif self.action in ["partial_update", "destroy"]:
+            permission_classes = [IsAuthenticated, IsAuthorOrStaff]
+        else:
+            permission_classes = [IsAuthenticated]
+
+        return [permission() for permission in permission_classes]
+
+    @validate_serializer_data(serializer_class=ReviewListFiltersSerializer)
+    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """List reviews. ?course=<id> ?rating=<1-5>"""
+
+        query_params: dict[str, Any] = kwargs["validated_data"]
+        reviews = self.queryset
+
+        if "course" in query_params:
+            reviews = reviews.filter(course_id=query_params["course"])
+        if "rating" in query_params:
+            reviews = reviews.filter(rating=query_params["rating"])
+
+        return self.get_drf_response(
+            request=request,
+            data=reviews.order_by("-created_at"),
+            serializer_class=ReviewListSerializer,
+            many=True,
+            paginator=self.pagination_class(),
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
+    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Get the review by id"""
+
+        return self.get_drf_response(
+            request=request,
+            data=kwargs["object"],
+            serializer_class=ReviewDetailSerializer,
+        )
+
+    @throttle(rate="5/m")
+    @validate_serializer_data(serializer_class=ReviewCreateSerializer)
+    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Leave a review (only students of the course, one review per course)"""
+
+        serializer: ReviewCreateSerializer = kwargs["serializer"]
+        new_review: Review = serializer.save(author=request.user)
+        notify_author_about_review.delay(new_review.pk)
+
+        return self.get_drf_response(
+            request=request,
+            data=new_review,
+            serializer_class=ReviewDetailSerializer,
+            status_code=HTTP_201_CREATED,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
+    @validate_serializer_data(serializer_class=ReviewUpdateSerializer)
+    def partial_update(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Partially update the review (only author or staff)"""
+
+        found_review: Review = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_review)
+        serializer: ReviewUpdateSerializer = kwargs["serializer"]
+        updated_review: Review = serializer.save()
+
+        return self.get_drf_response(
+            request=request,
+            data=updated_review,
+            serializer_class=ReviewDetailSerializer,
+        )
+
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
+    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Delete the review (only author or staff)"""
+
+        found_review: Review = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_review)
+        found_review.delete()
+
+        return DRFResponse(status=HTTP_204_NO_CONTENT)
+=== ./apps/courses/__init__.py ===
+
+=== ./apps/enrollments/admin.py ===
+from django.contrib import admin
+from apps.enrollments.models import Enrollment, LessonProgress, LessonBlockProgress
+
+
+@admin.register(Enrollment)
+class EnrollmentAdmin(admin.ModelAdmin):
+    list_display = ["id", "student", "course", "status",
+                    "progress", "created_at", "completed_at", "deleted_at"]
+    list_filter = ["status", "course"]
+    search_fields = ["student__username", "course__name"]
+
+
+@admin.register(LessonProgress)
+class LessonProgressAdmin(admin.ModelAdmin):
+    list_display = ["id", "enrollment", "lesson",
+                    "is_completed", "created_at", "completed_at", "deleted_at"]
+    list_filter = ["is_completed"]
+    search_fields = ["enrollment__student__username"]
+
+
+@admin.register(LessonBlockProgress)
+class LessonBlockProgressAdmin(admin.ModelAdmin):
+    list_display = ["id", "lesson_progress", "lesson_block",
+                    "is_completed", "created_at", "deleted_at"]
+    list_filter = ["is_completed"]
+
+=== ./apps/enrollments/apps.py ===
+from django.apps import AppConfig
+
+
+class EnrollmentsConfig(AppConfig):
+    name = 'apps.enrollments'
+
+=== ./apps/enrollments/migrations/0001_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+import django.core.validators
+import django.db.models.deletion
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        ("courses", "0001_initial"),
+        ("lessons", "0001_initial"),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="Enrollment",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("active", "Active"),
+                            ("completed", "Completed"),
+                            ("dropped", "Dropped"),
+                        ],
+                        default="active",
+                        max_length=20,
+                    ),
+                ),
+                (
+                    "progress",
+                    models.PositiveSmallIntegerField(
+                        default=0,
+                        validators=[django.core.validators.MaxValueValidator(100)],
+                    ),
+                ),
+                ("completed_at", models.DateTimeField(blank=True, null=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "course",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="enrollments",
+                        to="courses.course",
+                    ),
+                ),
+                (
+                    "student",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="enrollments",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+            ],
+        ),
+        migrations.CreateModel(
+            name="LessonProgress",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("is_completed", models.BooleanField(default=False)),
+                ("completed_at", models.DateTimeField(blank=True, null=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "enrollment",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="lesson_progress",
+                        to="enrollments.enrollment",
+                    ),
+                ),
+                (
+                    "lesson",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="progress",
+                        to="lessons.lesson",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "lesson progress",
+            },
+        ),
+        migrations.CreateModel(
+            name="LessonBlockProgress",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("is_completed", models.BooleanField(default=False)),
+                (
+                    "lesson_block",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="progress",
+                        to="lessons.lessonblock",
+                    ),
+                ),
+                (
+                    "lesson_progress",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="block_progress",
+                        to="enrollments.lessonprogress",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "lesson block progress",
+            },
+        ),
+        migrations.AddConstraint(
+            model_name="enrollment",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("deleted_at__isnull", True)),
+                fields=("student", "course"),
+                name="unique_student_course",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="lessonprogress",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("deleted_at__isnull", True)),
+                fields=("enrollment", "lesson"),
+                name="unique_enrollment_lesson",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="lessonblockprogress",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("deleted_at__isnull", True)),
+                fields=("lesson_progress", "lesson_block"),
+                name="unique_lesson_progress_block",
+            ),
+        ),
+    ]
+
+=== ./apps/enrollments/migrations/__init__.py ===
+
+=== ./apps/enrollments/models.py ===
+from django.db import models
+from django.conf import settings
+from django.core.validators import MaxValueValidator
+from apps.abstracts.models import AbstractBaseModel
+
+
+class Enrollment(AbstractBaseModel):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DROPPED = "dropped", "Dropped"
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="enrollments")
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="enrollments")
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    progress = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(100)])
+    completed_at = models.DateTimeField(blank=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "course"], condition=models.Q(deleted_at__isnull=True), name="unique_student_course")
+        ]
+
+    def __str__(self):
+        return f"{self.student} / {self.course}"
+
+
+class LessonProgress(AbstractBaseModel):
+    enrollment = models.ForeignKey(
+        Enrollment, on_delete=models.CASCADE, related_name="lesson_progress")
+    lesson = models.ForeignKey(
+        "lessons.Lesson", on_delete=models.CASCADE, related_name="progress")
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "lesson progress"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["enrollment", "lesson"], condition=models.Q(deleted_at__isnull=True), name="unique_enrollment_lesson"),
+        ]
+
+        def __str__(self):
+            return f"{self.enrollment} / {self.lesson}"
+
+
+class LessonBlockProgress(AbstractBaseModel):
+    lesson_progress = models.ForeignKey(
+        LessonProgress, on_delete=models.CASCADE, related_name="block_progress")
+    lesson_block = models.ForeignKey(
+        "lessons.LessonBlock", on_delete=models.CASCADE, related_name="progress")
+    is_completed = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name_plural = "lesson block progress"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lesson_progress", "lesson_block"], condition=models.Q(deleted_at__isnull=True), name="unique_lesson_progress_block"),
+        ]
+
+    def __str__(self):
+        return f"{self.lesson_progress} / {self.lesson_block}"
+
+=== ./apps/enrollments/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/enrollments/views.py ===
+from django.shortcuts import render
+
+# Create your views here.
+
+=== ./apps/enrollments/__init__.py ===
+
+=== ./apps/lessons/admin.py ===
+from django.contrib import messages
+from django.contrib.admin import register, ModelAdmin, action, TabularInline
+from django.http import HttpRequest
+from django.utils import timezone as django_timezone
+from django.utils.translation import ngettext
+from django.utils.safestring import mark_safe
+
+from apps.abstracts.models import AbstractBaseModel
+from apps.abstracts.filters import IsDeletedFilter
+from apps.lessons.models import (
+    Lesson,
+    LessonBlock,
+    TestQuestion,
+    TestQuestionAnswer,
+)
+
+
+class LessonAppModelAdmin(ModelAdmin):
+    """Common admin configuration"""
+
+    list_filter = [
+        IsDeletedFilter,
+    ]
+    ordering = ["id"]
+    list_max_show_all = 100
+    list_per_page = 20
+    show_full_result_count = True
+    readonly_fields: list[str] = ["id", "created_at", "deleted_at"]
+    save_as = True
+    save_on_top = True
+    actions = ["soft_delete"]
+
+    @action(description="Soft delete selected objects")
+    def soft_delete(self, request, queryset):
+        """Soft delete selected objects admin action"""
+
+        try:
+            updated = queryset.filter(deleted_at__isnull=True).update(
+                deleted_at=django_timezone.now()
+            )
+            self.message_user(
+                request=request,
+                message=ngettext(
+                    singular="%d object was successfully soft deleted",
+                    plural="%d objects were successfully soft deleted",
+                    number=updated,
+                )
+                % updated,
+                level=messages.SUCCESS,
+            )
+        except Exception as e:
+            self.message_user(
+                request=request,
+                message=f"Error occured during soft deletion: {e}",
+                level=messages.ERROR,
+            )
+
+    def is_deleted(self, instance: AbstractBaseModel | None = None) -> str:
+        """Return html wrapped information about user existence"""
+
+        if isinstance(instance, AbstractBaseModel):
+            if not instance.deleted_at:
+                return mark_safe(
+                    '<span style="color: green; font-weight: bold;">Not Deleted</span>'
+                )
+            else:
+                return mark_safe(
+                    '<span style="color: red; font-weight: bold;">Deleted</span>'
+                )
+        return mark_safe('<span style="color: blue; font-weight: bold;">Unknown</span>')
+
+    is_deleted.short_description = "Status"  # type: ignore
+
+
+
+class LessonBlockInline(TabularInline):
+    """Inline for listing lesson blocks"""
+
+    model = LessonBlock
+    fields = ["id", "name", "description", "order"]
+    classes = ["collapse"]
+    ordering = ["order"]
+    readonly_fields = ["id", "name", "description"]
+    show_change_link = True
+    extra = 1
+    can_delete = False
+
+
+@register(Lesson)
+class LessonAdmin(LessonAppModelAdmin):
+    """Lesson model admin configuration class."""
+
+    inlines = [LessonBlockInline]
+    empty_value_display = "---"
+    list_display = [
+        "id",
+        "name",
+        "course__name",
+        "course__author__email",
+        "order",
+        "is_deleted",
+    ]
+    list_display_links = ["name"]
+    list_editable = ["order"]
+    search_fields = ["name", "course__name", "course__author__email"]
+    search_help_text = "Search by lesson name, course name or course author username"
+    fieldsets = [
+        (
+            "Basic information",
+            {
+                "description": "Lesson general information",
+                # "classes": ["collapse"],
+                "fields": [("id", "name", "course", "order"), "description"],
+            },
+        ),
+        (
+            "Date and time information",
+            {
+                "fields": [("created_at", "deleted_at")],
+                "classes": ["collapse"],
+            },
+        ),
+    ]
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Lesson | None = None
+    ) -> list[str]:
+        """Get readonly fields for admin create/update form"""
+
+        if obj:
+            updated_readonly_fields: list[str] = ["course"]
+            return self.readonly_fields + updated_readonly_fields
+        return self.readonly_fields
+
+
+@register(LessonBlock)
+class LessonBlockAdmin(LessonAppModelAdmin):
+    """LessonBlock model admin configuration class"""
+
+    list_display = [
+        "id",
+        "name",
+        "lesson__name",
+        "lesson__course__name",
+        "order",
+        "is_deleted",
+    ]
+    list_display_links = ["name"]
+    list_editable = ["order"]
+    search_fields = ["name", "lesson__name", "lesson__course__name"]
+    search_help_text = "Search by block name, lesson name or course name"
+    fieldsets = [
+        (
+            "Basic information",
+            {
+                "description": "Block general information",
+                # "classes": ["collapse"],
+                "fields": [("id", "name", "lesson", "order"), "description"],
+            },
+        ),
+        (
+            "Payload",
+            {
+                "fields": ["data"],
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Date and time information",
+            {
+                "fields": [("created_at", "deleted_at")],
+                "classes": ["collapse"],
+            },
+        ),
+    ]
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Lesson | None = None
+    ) -> list[str]:
+        """Get readonly fields for admin create/update form"""
+
+        if obj:
+            updated_readonly_fields: list[str] = ["lesson"]
+            return self.readonly_fields + updated_readonly_fields
+        return self.readonly_fields
+
+
+class TestQuestionAnswerInline(TabularInline):
+    """Inline for lising test question answers"""
+
+    model = TestQuestionAnswer
+    fields = ["id", "answer", "is_correct"]
+    # classes = ["collapse"]
+    ordering = ["is_correct"]
+    readonly_fields = ["id"]
+    show_change_link = True
+    extra = 2
+    can_delete = False
+
+
+@register(TestQuestion)
+class TestQuestionAdmin(LessonAppModelAdmin):
+    """TestQuestion model admin configuration class"""
+
+    inlines = [TestQuestionAnswerInline]
+    list_display = [
+        "id",
+        "question",
+        "block__name",
+        "is_deleted",
+    ]
+    list_display_links = ["question"]
+    # list_editable = [""]
+    search_fields = ["question", "hint"]
+    search_help_text = "Search by question and hint"
+    fieldsets = [
+        (
+            "Basic information",
+            {
+                "description": "TestQuestion general information",
+                # "classes": ["collapse"],
+                "fields": [("id", "question", "hint"), "test_question_block"],
+            },
+        ),
+        (
+            "Date and time information",
+            {
+                "fields": [("created_at", "deleted_at")],
+                "classes": ["collapse"],
+            },
+        ),
+    ]
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Lesson | None = None
+    ) -> list[str]:
+        """Get readonly fields for admin create/update form"""
+
+        if obj:
+            updated_readonly_fields: list[str] = ["test_question_block"]
+            return self.readonly_fields + updated_readonly_fields
+        return self.readonly_fields
+
+
+@register(TestQuestionAnswer)
+class TestQuestionAnswerAdmin(LessonAppModelAdmin):
+    """TestQuestionAnswer model admin configuration class"""
+
+    list_display = [
+        "id",
+        "answer",
+        "test_question__question",
+        "is_correct",
+        "is_deleted",
+    ]
+    list_display_links = ["answer"]
+    list_editable = ["is_correct"]
+    search_fields = ["answer", "question"]
+    search_help_text = "Search by answer and question"
+    fieldsets = [
+        (
+            "Basic information",
+            {
+                "description": "TestQuestionAnswer general information",
+                # "classes": ["collapse"],
+                "fields": [("id", "answer", "is_correct"), "test_question"],
+            },
+        ),
+        (
+            "Date and time information",
+            {
+                "fields": [("created_at", "deleted_at")],
+                "classes": ["collapse"],
+            },
+        ),
+    ]
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Lesson | None = None
+    ) -> list[str]:
+        """Get readonly fields for admin create/update form"""
+        
+        if obj:
+            updated_readonly_fields: list[str] = ["test_question"]
+            return self.readonly_fields + updated_readonly_fields
+        return self.readonly_fields
+
+
+# @register(TextBlock)
+# class TextBlockAdmin(LessonAppModelAdmin):
+#     """TextBlock model admin configuration class"""
+
+#     list_display = [
+#         "id",
+#         "text",
+#         "block_name",
+#         "lesson__name",
+#         "is_deleted"
+#     ]
+#     list_display_links = ["text", "block_name"]
+#     # list_editable = ["text"]
+
+#     search_fields = ["name", "text"]
+#     search_help_text = "Search by block name and text"
+
+#     fieldsets = [
+#         (
+#             "Basic information",
+#             {
+#                 "description": "Block general information",
+#                 # "classes": ["collapse"],
+#                 "fields": [("id", "name", "lesson", "order"), "description"],
+#             },
+#         ),
+#         (
+#             None,
+#             {
+#                 "description": "TextBlock specific information",
+#                 "fields": ["text"],
+#             }
+#         ),
+#         (
+#             "Date and time information",
+#             {
+#                 "fields": [("created_at", "deleted_at")],
+#                 "classes": ["collapse"],
+#             },
+#         ),
+#     ]
+
+#     def get_readonly_fields(
+#         self, request: HttpRequest, obj: Lesson | None = None
+#     ) -> list[str] | tuple[str, ...] | tuple[Never]:
+#         if obj:
+#             updated_readonly_fields: list[str] = ["lesson"]
+#             return self.readonly_fields + updated_readonly_fields
+#         return self.readonly_fields
+
+#     def block_name(self, instance: LessonBlock | None = None) -> str:
+#         """Return block name"""
+#         if isinstance(instance, LessonBlock):
+#             return mark_safe(instance.name)
+#         return mark_safe("Unkown")
+#     block_name.short_description = "Block name" # type: ignore
+    
+
+# @register(VideoBlock)
+# class VideoBlockAdmin(LessonAppModelAdmin):
+#     """VideoBlock model admin configuration class"""
+
+#     list_display = [
+#         "id",
+#         "video_file",
+#         "block_name",
+#         "lesson__name",
+#         "is_deleted"
+#     ]
+#     list_display_links = ["video_file", "block_name"]
+#     # list_editable = ["text"]
+
+#     search_fields = ["name"]
+#     search_help_text = "Search by block name"
+
+#     fieldsets = [
+#         (
+#             "Basic information",
+#             {
+#                 "description": "Block general information",
+#                 # "classes": ["collapse"],
+#                 "fields": [("id", "name", "lesson", "order"), "description"],
+#             },
+#         ),
+#         (
+#             None,
+#             {
+#                 "description": "VideoBlock specific information",
+#                 "fields": [("video", "external_link")],
+#             }
+#         ),
+#         (
+#             "Date and time information",
+#             {
+#                 "fields": [("created_at", "deleted_at")],
+#                 "classes": ["collapse"],
+#             },
+#         ),
+#     ]
+
+#     def get_readonly_fields(
+#         self, request: HttpRequest, obj: Lesson | None = None
+#     ) -> list[str] | tuple[str, ...] | tuple[Never]:
+#         if obj:
+#             updated_readonly_fields: list[str] = ["lesson"]
+#             return self.readonly_fields + updated_readonly_fields
+#         return self.readonly_fields
+
+#     def block_name(self, instance: LessonBlock | None = None) -> str:
+#         """Return block name"""
+#         if isinstance(instance, LessonBlock):
+#             return mark_safe(instance.name)
+#         return mark_safe("Unkown")
+#     block_name.short_description = "Block name" # type: ignore
+
+#     def video_file(self, instance: VideoBlock | None = None) -> str:
+#         """Return block name"""
+#         if isinstance(instance, VideoBlock) and instance.video:
+#             return mark_safe(instance.video.url)
+#         return mark_safe("No file")
+#     video_file.short_description = "Video path" # type: ignore
+
+
+# class TestQuestionInline(TabularInline):
+#     MAX_EXTRA_FORMS = 2
+
+#     model = TestQuestion
+#     fields = ["id", "question", "hint"]
+#     # classes = ["collapse"]
+#     ordering = ["id"]
+#     readonly_fields = ["id"]
+
+#     show_change_link = True
+#     extra = MAX_EXTRA_FORMS
+#     can_delete = False
+
+
+        
+# @register(TestQuestionBlock)
+# class TestQuestionBlockAdmin(LessonAppModelAdmin):
+#     """TestQuestionBlock model admin configuration class"""
+
+#     inlines = [TestQuestionInline]
+
+#     list_display = [
+#         "id",
+#         "block_name",
+#         "lesson__name",
+#         "is_deleted"
+#     ]
+#     list_display_links = ["block_name"]
+#     # list_editable = ["text"]
+
+#     search_fields = ["name"]
+#     search_help_text = "Search by block name"
+
+#     fieldsets = [
+#         (
+#             "Basic information",
+#             {
+#                 "description": "Block general information",
+#                 # "classes": ["collapse"],
+#                 "fields": [("id", "name", "lesson", "order"), "description"],
+#             },
+#         ),
+#         # (
+#         #     None,
+#         #     {
+#         #         "description": "TestQuestionBlock specific information",
+#         #         "fields": [""],
+#         #     }
+#         # ),
+#         (
+#             "Date and time information",
+#             {
+#                 "fields": [("created_at", "deleted_at")],
+#                 "classes": ["collapse"],
+#             },
+#         ),
+#     ]
+
+#     def get_readonly_fields(
+#         self, request: HttpRequest, obj: Lesson | None = None
+#     ) -> list[str] | tuple[str, ...] | tuple[Never]:
+#         if obj:
+#             updated_readonly_fields: list[str] = ["lesson"]
+#             return self.readonly_fields + updated_readonly_fields
+#         return self.readonly_fields
+
+#     def block_name(self, instance: LessonBlock | None = None) -> str:
+#         """Return block name"""
+#         if isinstance(instance, LessonBlock):
+#             return mark_safe(instance.name)
+#         return mark_safe("Unkown")
+#     block_name.short_description = "Block name" # type: ignore
+
+=== ./apps/lessons/apps.py ===
+from django.apps import AppConfig
+
+
+class LessonsConfig(AppConfig):
+    name = "apps.lessons"
+
+=== ./apps/lessons/filters.py ===
+from collections.abc import Iterable
+from typing import Any
+
+from django.contrib.admin import SimpleListFilter
+from django.db.models import QuerySet
+
+
+class OrderListFilter(SimpleListFilter):
+    title = "Order"
+    parameter_name = "order"
+
+    ASCENDING_KEY = "ascending"
+    DESCENDING_KEY = "descending"
+
+    def lookups(self, request: Any, model_admin: Any) -> Iterable[tuple[str, str]]:
+        return [
+            (self.ASCENDING_KEY, "Ascending"),
+            (self.DESCENDING_KEY, "Descending")
+        ]
+
+    def queryset(self, request: Any, queryset: QuerySet[Any, Any]) -> QuerySet[Any, Any] | None:
+        if self.value() == self.ASCENDING_KEY:
+            return queryset.order_by("order")
+        if self.value() == self.DESCENDING_KEY:
+            return queryset.order_by("-order")
+        return queryset.all()
+=== ./apps/lessons/migrations/0001_initial.py ===
+# Generated by Django 6.1.2 on 2026-11-30 13:24
+
+import django.db.models.deletion
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        ("courses", "0001_initial"),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="Lesson",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                ("name", models.CharField(max_length=100, verbose_name="Lesson title")),
+                (
+                    "description",
+                    models.TextField(
+                        blank=True, default="", verbose_name="Lesson description"
+                    ),
+                ),
+                ("order", models.PositiveIntegerField(verbose_name="Lesson order")),
+                (
+                    "course",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="lessons",
+                        to="courses.course",
+                        verbose_name="Related course",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "Lessons",
+            },
+        ),
+        migrations.CreateModel(
+            name="LessonBlock",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                (
+                    "type",
+                    models.CharField(
+                        choices=[
+                            ("text", "Text"),
+                            ("video", "Video"),
+                            ("test_qustions", "Test questions"),
+                        ],
+                        default="text",
+                        max_length=30,
+                        verbose_name="Lesson block type",
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(max_length=100, verbose_name="Lesson block title"),
+                ),
+                (
+                    "description",
+                    models.TextField(
+                        blank=True, default="", verbose_name="Lesson block description"
+                    ),
+                ),
+                (
+                    "order",
+                    models.PositiveIntegerField(verbose_name="Lesson block order"),
+                ),
+                (
+                    "data",
+                    models.JSONField(default=dict, verbose_name="Lesson block payload"),
+                ),
+                (
+                    "lesson",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="blocks",
+                        to="lessons.lesson",
+                        verbose_name="Related lesson",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "Lesson blocks",
+                "ordering": ["order"],
+            },
+        ),
+        migrations.CreateModel(
+            name="TestQuestion",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                (
+                    "question",
+                    models.CharField(max_length=200, verbose_name="Test question"),
+                ),
+                (
+                    "hint",
+                    models.CharField(
+                        blank=True,
+                        default="",
+                        max_length=100,
+                        verbose_name="Question hint",
+                    ),
+                ),
+                (
+                    "test_question_block",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="test_questions",
+                        to="lessons.lessonblock",
+                        verbose_name="Related test question block",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "Test questions",
+            },
+        ),
+        migrations.CreateModel(
+            name="TestQuestionAnswer",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("deleted_at", models.DateTimeField(blank=True, null=True)),
+                (
+                    "answer",
+                    models.CharField(
+                        max_length=200, verbose_name="Test question answer"
+                    ),
+                ),
+                (
+                    "is_correct",
+                    models.BooleanField(
+                        blank=True, default=False, verbose_name="Is correct answer"
+                    ),
+                ),
+                (
+                    "test_question",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="answers",
+                        to="lessons.testquestion",
+                        verbose_name="Related test question",
+                    ),
+                ),
+            ],
+            options={
+                "verbose_name_plural": "Test question answers",
+            },
+        ),
+        migrations.AddConstraint(
+            model_name="lesson",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("deleted_at__isnull", True)),
+                fields=("course", "order"),
+                name="unique_course_order",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="lessonblock",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("deleted_at__isnull", True)),
+                fields=("lesson", "order"),
+                name="unique_lesson_order",
+            ),
+        ),
+    ]
+
+=== ./apps/lessons/migrations/0002_rename_data_lessonblock_payload_and_more.py ===
+# Generated by Django 6.1.2 on 2026-11-30 14:27
+
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ("lessons", "0001_initial"),
+    ]
+
+    operations = [
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunSQL("ALTER TABLE lessons_lessonblock RENAME COLUMN data TO payload"),
+                migrations.RunSQL("ALTER TABLE lessons_testquestion RENAME COLUMN test_question_block_id TO block_id"),
+            ],
+            state_operations=[
+                migrations.RenameField("lessonblock", "data", "payload"),
+                migrations.RenameField("testquestion", "test_question_block", "block"),
+            ],
+        ),
+        migrations.AlterField(
+            model_name="lessonblock",
+            name="type",
+            field=models.CharField(
+                choices=[
+                    ("text", "Text"),
+                    ("video", "Video"),
+                    ("test_questions", "Test questions"),
+                ],
+                default="text",
+                max_length=30,
+                verbose_name="Lesson block type",
+            ),
+        ),
+    ]
+
+=== ./apps/lessons/migrations/__init__.py ===
+
+=== ./apps/lessons/models.py ===
+from django.db.models import (
+    CharField,
+    TextField,
+    ForeignKey,
+    PositiveIntegerField,
+    BooleanField,
+    JSONField,
+    TextChoices,
+    PROTECT,
+    UniqueConstraint,
+    Q,
+)
+
+from apps.abstracts.models import AbstractBaseModel
+from apps.courses.models import Course
+
+
+class Lesson(AbstractBaseModel):
+    """Lesson model"""
+
+    NAME_MAX_LENGTH = 100
+
+    name = CharField(
+        max_length=NAME_MAX_LENGTH, 
+        verbose_name="Lesson title"
+    )
+    description = TextField(
+        blank=True, 
+        default="", 
+        verbose_name="Lesson description"
+    )
+    course = ForeignKey(
+        to=Course,
+        on_delete=PROTECT,
+        related_name="lessons",
+        verbose_name="Related course",
+    )
+    order = PositiveIntegerField(
+        verbose_name="Lesson order"
+    )
+
+    class Meta:
+        """Lesson model Meta"""
+
+        constraints = [
+            UniqueConstraint(
+                fields=("course", "order"),
+                condition=Q(deleted_at__isnull=True),
+                name="unique_course_order",
+            )
+        ]
+        verbose_name_plural = "Lessons"
+
+
+class LessonBlock(AbstractBaseModel):
+    """LessonBlock model"""
+
+    TYPE_MAX_LENGTH = 30
+    NAME_MAX_LENGTH = 100
+
+    class Type(TextChoices):
+        """Type choices for lesson block model"""
+
+        TEXT = "text", "Text"
+        VIDEO = "video", "Video"
+        TEST_QUESTIONS = "test_questions", "Test questions"
+
+    type = CharField(
+        max_length=TYPE_MAX_LENGTH,
+        default=Type.TEXT,
+        choices=Type.choices,
+        verbose_name="Lesson block type",
+    )
+    name = CharField(
+        max_length=NAME_MAX_LENGTH, 
+        verbose_name="Lesson block title"
+    )
+    description = TextField(
+        blank=True, 
+        default="", 
+        verbose_name="Lesson block description"
+    )
+    lesson = ForeignKey(
+        to=Lesson,
+        on_delete=PROTECT,
+        related_name="blocks",
+        verbose_name="Related lesson",
+    )
+    order = PositiveIntegerField(
+        verbose_name="Lesson block order"
+    )
+    payload = JSONField(
+        default=dict,
+        verbose_name="Lesson block payload"
+    )
+
+    class Meta:
+        """LessonBlock model Meta"""
+
+        ordering = ["order"]
+        constraints = [
+            UniqueConstraint(
+                fields=("lesson", "order"),
+                condition=Q(deleted_at__isnull=True),
+                name="unique_lesson_order",
+            )
+        ]
+        verbose_name_plural = "Lesson blocks"
+
+
+class TestQuestion(AbstractBaseModel):
+    """TestQuestion model"""
+
+    QUESTION_MAX_LENGTH = 200
+    HINT_MAX_LENGTH = 100
+
+    question = CharField(
+        max_length=QUESTION_MAX_LENGTH, 
+        verbose_name="Test question"
+    )
+    hint = CharField(
+        blank=True, 
+        default="", 
+        max_length=HINT_MAX_LENGTH, 
+        verbose_name="Question hint"
+    )
+    block = ForeignKey(
+        to=LessonBlock,
+        on_delete=PROTECT,
+        related_name="test_questions",
+        verbose_name="Related test question block",
+    )
+
+    class Meta:
+        """TestQuestion model Meta"""
+
+        verbose_name_plural = "Test questions"
+
+
+class TestQuestionAnswer(AbstractBaseModel):
+    """TestQuestionAnswer model"""
+
+    ANSWER_MAX_LENGTH = 200
+
+    answer = CharField(
+        max_length=ANSWER_MAX_LENGTH, 
+        verbose_name="Test question answer"
+    )
+    is_correct = BooleanField(
+        default=False, 
+        blank=True, 
+        verbose_name="Is correct answer"
+    )
+    test_question = ForeignKey(
+        to=TestQuestion,
+        on_delete=PROTECT,
+        related_name="answers",
+        verbose_name="Related test question",
+    )
+
+    class Meta:
+        """TestQuestionAnswer model Meta"""
+
+        verbose_name_plural = "Test question answers"
+
+
+
+# class TextBlock(LessonBlock):
+#     """LessonBlock's TextBlock model"""
+
+#     text = TextField(verbose_name="Text block text")
+
+#     class Meta:
+#         """TextBlock model Meta"""
+
+#         verbose_name_plural = "Text blocks"
+
+
+# def video_directory_path(instance, filename: str):
+#     return f"videos/lessons/{instance.lesson.id}/{filename}"
+
+
+# class VideoBlock(LessonBlock):
+#     """LessonBlock's VideoBlock model"""
+
+#     URL_MAX_LENGTH = 200
+
+#     video = FileField(
+#         upload_to=video_directory_path,
+#         blank=True,
+#         null=True,
+#         verbose_name="Video block video file",
+#         validators=[
+#             FileExtensionValidator(allowed_extensions=["mp4", "avi", "mkv", "mov"])
+#         ],
+#     )
+#     external_link = URLField(
+#         blank=True,
+#         default="",
+#         max_length=URL_MAX_LENGTH,
+#         verbose_name="External video link",
+#     )
+
+#     class Meta:
+#         """VideoBlock model Meta"""
+
+#         verbose_name_plural = "Video blocks"
+
+
+# class TestQuestionBlock(LessonBlock):
+#     """LessonBlock's TestQuestionBlock model"""
+
+#     class Meta:
+#         """TestQuestionBlock model Meta"""
+
+#         verbose_name_plural = "Test question blocks"
+=== ./apps/lessons/serializers/lessons.py ===
+from rest_framework.serializers import ModelSerializer
+
+from apps.lessons.models import Lesson
+
+
+class LessonBaseSerializer(ModelSerializer):
+    """Base Serializer for Lesson model"""
+
+    class Meta:
+        """Meta data of the Serializer"""
+
+        model = Lesson
+        fields = "__all__"
+
+
+class LessonListSerializer(LessonBaseSerializer):
+    """Serializer for listing lessons"""
+
+    class Meta(LessonBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        # TODO: add nested serializer for course if needed
+
+        fields = [
+            "id",
+            "name",
+            "description",
+            "course",
+            "order",
+            "created_at",
+            # "deleted_at",
+        ]
+
+
+class LessonDetailSerializer(LessonBaseSerializer):
+    """Serializer for displaying Lesson instance detail"""
+
+    class Meta(LessonBaseSerializer.Meta):
+            """Meta data of the Serializer"""
+    
+            # TODO: add nested serializer for course if needed
+    
+            fields = [
+                "id",
+                "name",
+                "description",
+                "course",
+                "order",
+                "created_at",
+                # "deleted_at"
+            ]
+
+
+class LessonCreateSerializer(LessonBaseSerializer):
+    """Serializer for creating Lesson instances"""
+
+    class Meta(LessonBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "name",
+            "description",
+            "course",
+            "order"
+        ]
+
+
+class LessonUpdateSerializer(LessonBaseSerializer):
+    """Serializer for updating Lesson instances"""
+
+    class Meta(LessonBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "name",
+            "description",
+            "order"
+        ]
+=== ./apps/lessons/serializers/lesson_blocks.py ===
+from typing import Any
+
+from rest_framework.serializers import (
+    ModelSerializer,
+    Serializer,
+    CharField,
+    URLField,
+    SerializerMethodField
+)
+
+from apps.lessons.serializers.test_questions import TestQuestionListSerializer
+from apps.lessons.models import LessonBlock
+
+
+class TextBlockPayloadSerializer(Serializer):
+    """Text block type payload field serializer"""
+
+    text = CharField(allow_null=False)
+
+
+class VideoBlockPayloadSerializer(Serializer):
+    """Video block type payload field serializer"""
+
+    video_url = URLField()
+
+
+class LessonBlockBaseSerializer(ModelSerializer):
+    """Base Serializer for LessonBlock model"""
+
+    payload = SerializerMethodField()
+
+    class Meta:
+        """Meta data of the Serializer"""
+
+        model = LessonBlock
+        fields = "__all__"
+
+    def get_payload(self, obj: LessonBlock) -> Any:
+        """Constract LessonBlock payload"""
+
+        block_type = obj.type
+
+        if block_type == LessonBlock.Type.TEXT:
+            return TextBlockPayloadSerializer(obj.payload).data
+        if block_type == LessonBlock.Type.VIDEO:
+            return VideoBlockPayloadSerializer(obj.payload).data
+        if block_type == LessonBlock.Type.TEST_QUESTIONS:
+            questions = obj.test_questions.all()
+            return {
+                "questions": TestQuestionListSerializer(questions, many=True).data
+            }  
+        return {}
+
+
+class LessonBlockListSerializer(LessonBlockBaseSerializer):
+    """Serializer for listing LessonBlocks"""
+
+    class Meta(LessonBlockBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "id",
+            "type",
+            "name",
+            "description",
+            # "lesson",
+            "order",
+            "payload"
+        ]
+
+
+class LessonBlockDetailSerializer(LessonBlockBaseSerializer):
+    """Serializer for displaying LessonBlock instance detail"""
+
+    class Meta(LessonBlockBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "id",
+            "type",
+            "name",
+            "description",
+            # "lesson",
+            "order",
+            "payload"
+        ]
+
+
+class LessonBlockCreateSerializer(LessonBlockBaseSerializer):
+    """Serializer for creating LessonBlock instances"""
+
+    class Meta(LessonBlockBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "type",
+            "name",
+            "description",
+            "lesson",
+            "order",
+            "payload"
+        ]
+
+
+class LessonBlockUpdateSerializer(LessonBlockBaseSerializer):
+    """Serializer for updating LessonBlock instances"""
+
+    class Meta(LessonBlockBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "type",
+            "name",
+            "description",
+            "order",
+            "payload"
+        ]
+=== ./apps/lessons/serializers/test_questions.py ===
+from rest_framework.serializers import ModelSerializer
+
+from apps.lessons.models import TestQuestion, TestQuestionAnswer
+
+
+class TestQuestionBaseSerializer(ModelSerializer):
+    """Base Serializer for TestQuestion model"""
+
+    class Meta:
+        """Meta data of the Serializer"""
+
+        model = TestQuestion
+        fields = "__all__"
+
+
+class TestQuestionListSerializer(TestQuestionBaseSerializer):
+    """Serializer for listing TestQuestions"""
+
+    class Meta(TestQuestionBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "id",
+            "question",
+        ]
+
+
+class TestQuestionDetailSerializer(TestQuestionBaseSerializer):
+    """Serializer for displaying TestQuestion instance detail"""
+
+    class Meta(TestQuestionBaseSerializer.Meta):
+            """Meta data of the Serializer"""
+    
+            fields = [
+                "id",
+                "question",
+                "hint"
+            ]
+
+
+class TestQuestionCreateSerializer(TestQuestionBaseSerializer):
+    """Serializer for creating TestQuestion instances"""
+
+    class Meta(TestQuestionBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "question",
+            "hint"
+        ]
+
+
+class TestQuestionUpdateSerializer(TestQuestionBaseSerializer):
+    """Serializer for updating TestQuestion instances"""
+
+    class Meta(TestQuestionBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "question",
+            "hint"
+        ]
+
+
+class TestQuestionAnswerBaseSerializer(ModelSerializer):
+    """Base Serializer for TestQuestionAnswer model"""
+
+    class Meta:
+        """Meta data of the Serializer"""
+
+        model = TestQuestionAnswer
+        fields = "__all__"
+
+
+class TestQuestionAnswerListSerializer(TestQuestionAnswerBaseSerializer):
+    """Serializer for listing TestQuestionAnswer"""
+
+    class Meta(TestQuestionAnswerBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "id",
+            "answer",
+            "is_correct"
+        ]
+
+
+class TestQuestionAnswerDetailSerializer(TestQuestionAnswerBaseSerializer):
+    """Serializer for displaying TestQuestionAnswer instance detail"""
+
+    class Meta(TestQuestionAnswerBaseSerializer.Meta):
+            """Meta data of the Serializer"""
+    
+            fields = [
+                "id",
+                "answer",
+                "is_correct",
+                "test_question"
+            ]
+
+
+class TestQuestionAnswerCreateSerializer(TestQuestionAnswerBaseSerializer):
+    """Serializer for creating TestQuestionAnswer instances"""
+
+    class Meta(TestQuestionAnswerBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "answer",
+            "is_correct",
+            "test_question"
+        ]
+
+
+class TestQuestionAnswerUpdateSerializer(TestQuestionAnswerBaseSerializer):
+    """Serializer for updating TestQuestionAnswer instances"""
+
+    class Meta(TestQuestionAnswerBaseSerializer.Meta):
+        """Meta data of the Serializer"""
+
+        fields = [
+            "answer",
+            "is_correct"
+        ]
+=== ./apps/lessons/tests.py ===
+from django.test import TestCase
+
+# Create your tests here.
+
+=== ./apps/lessons/urls.py ===
+from django.urls import path, include
+
+from rest_framework.routers import DefaultRouter
+
+from apps.lessons.models import (
+    Lesson
+)
+
+router = DefaultRouter(trailing_slash=False)
+
+
+urlpatterns = [
+    path("v1/", include(router.urls))
+]
+=== ./apps/lessons/utils.py ===
+
+=== ./apps/lessons/views.py ===
+from django.shortcuts import render
+
+# Create your views here.
+
+=== ./apps/lessons/__init__.py ===
+
+=== ./manage.py ===
+#!/usr/bin/env python
+import os
+import sys
+
+from settings.conf import ENV_ID
+
+
+def main():
+    """Run administrative tasks."""
+
+    assert ENV_ID, "Environmental value is not set"
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", f"settings.env.{ENV_ID}")
+    
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError(
+            "Couldn't import Django. Are you sure it's installed and "
+            "available on your PYTHONPATH environment variable? Did you "
+            "forget to activate a virtual environment?"
+        ) from exc
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == "__main__":
+    main()
+
+=== ./README.md ===
+# Skillway Django Backend Project
+
+**Project idea:** Educationl platform for students from students, where they can share their expirience through creation of the courses with lessons and other additional educational materials.
+
+=== ./requirements/base.txt ===
+asgiref==3.12.1
+Django==6.1.2
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+django-redis==7.0.0
+django-ratelimit==4.1.0
+celery[redis]==5.7.0
+pillow==12.3.0
+PyJWT==2.15.1
+python-decouple==3.8
+sqlparse==0.6.0
+=== ./requirements/dev.txt ===
+-r base.txt
+=== ./requirements/prod.txt ===
+-r base.txt
+=== ./settings/asgi.py ===
+import os
+
+from django.core.asgi import get_asgi_application
+
+from settings.conf import ENV_ID
+
+
+assert ENV_ID, "Environmental value is not set"
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", f"settings.env.{ENV_ID}")
+
+application = get_asgi_application()
+
+=== ./settings/base.py ===
+import os
+
+from django.utils.translation import gettext_lazy as _
+
+from settings.conf import *  # noqa
+
+# -----------------------------------------------------
+# Path
+# -----------------------------------------------------
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT_URLCONF = "settings.urls"
+WSGI_APPLICATION = "settings.wsgi.application"
+ASGI_APPLICATION = "settings.asgi.application"
+
+# -----------------------------------------------------
+# Apps
+# -----------------------------------------------------
+DJANGO_AND_THIRD_PARTY_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
+]
+
+PROJECT_APPS = [
+    "apps.abstracts.apps.AbstractsConfig",
+    "apps.auths.apps.AuthsConfig",
+    "apps.courses.apps.CoursesConfig",
+    "apps.lessons.apps.LessonsConfig",
+    "apps.enrollments.apps.EnrollmentsConfig",
+    "apps.attempts.apps.AttemptsConfig",
+]
+
+INSTALLED_APPS = DJANGO_AND_THIRD_PARTY_APPS + PROJECT_APPS
+
+# -----------------------------------------------------
+# Middleware
+# -----------------------------------------------------
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+# -----------------------------------------------------
+# Templates
+# -----------------------------------------------------
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+# -----------------------------------------------------
+# Password validation
+# -----------------------------------------------------
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "MinimumLengthValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "NumericPasswordValidator"
+        ),
+    },
+]
+
+# -----------------------------------------------------
+# Cache
+# -----------------------------------------------------
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": REDIS_URL,
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+        },
+    },
+    "auth_ratelimit": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "skillway_auth",
+    },
+}
+
+RATELIMIT_USE_CACHE = "auth_ratelimit"
+
+# -----------------------------------------------------
+# Internationalization
+# -----------------------------------------------------
+LANGUAGE_CODE = "en"
+
+LANGUAGES = [
+    ("en", _("English")),
+    ("ru", _("Russian")),
+    ("kk", _("Kazakh")),
+]
+
+LOCALE_PATHS = [
+    os.path.join(BASE_DIR, "locale"),
+]
+
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+# -----------------------------------------------------
+# Celery
+# -----------------------------------------------------
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+
+# -----------------------------------------------------
+# Email
+# -----------------------------------------------------
+DEFAULT_FROM_EMAIL = "Skillway <noreply@skillway.kz>"
+
+# -----------------------------------------------------
+# Static and Media
+# -----------------------------------------------------
+STATIC_URL = "static/"
+MEDIA_URL = "media/"
+MEDIA_ROOT = os.path.join(BASE_DIR, "media")
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "auths.User"
+
+=== ./settings/celery.py ===
+import os
+
+from celery import Celery
+from celery.schedules import crontab
+
+from settings.conf import ENV_ID
+
+assert ENV_ID, "ENV_ID is not set. Please set the ENV_ID environment variable."
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", f"settings.env.{ENV_ID}")
+
+app = Celery("settings")
+app.config_from_object("django.conf:settings", namespace="CELERY")
+app.autodiscover_tasks()
+
+app.conf.beat_schedule = {
+    "refresh-popular-courses-every-10-minutes": {
+        "task": "courses.refresh_popular_courses_cache",
+        "schedule": crontab(minute="*/10"),
+    },
+    "auths-flush-expired-tokens-daily":{
+        "task": "auths.flush_expired_tokens",
+        "schedule": crontab(hour=0, minute=0),
+    }
+}
+=== ./settings/conf.py ===
+from datetime import timedelta
+
+from decouple import config
+
+
+SECRET_KEY = config("SKILLWAY_SECRET_KEY", cast=str)
+ENV_ID = config("SKILLWAY_ENV_ID", cast=str)
+
+# -----------------------------------------------------
+# Django REST Framework
+# -----------------------------------------------------
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.AllowAny",
+    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+}
+
+# -----------------------------------------------------
+# Simple JWT settings
+# -----------------------------------------------------
+ACCESS_TOKEN_LIFETIME = timedelta(minutes=15)
+REFRESH_TOKEN_LIFETIME = timedelta(days=1)
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": ACCESS_TOKEN_LIFETIME,
+    "REFRESH_TOKEN_LIFETIME": REFRESH_TOKEN_LIFETIME,
+    "SIGNING_KEY": SECRET_KEY,
+}
+
+# -----------------------------------------------------
+# Redis
+# -----------------------------------------------------
+REDIS_URL = config(
+    "SKILLWAY_REDIS_URL",
+    default="redis://localhost:6379/0",
+    cast=str,
+)
+
+=== ./settings/env/local.py ===
+from settings.base import *  # noqa
+
+
+DEBUG = True
+ALLOWED_HOSTS = []
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": "db.sqlite3",
+    }
+}
+
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+=== ./settings/env/prod.py ===
+from decouple import config
+
+from settings.base import *  # noqa
+
+
+DEBUG = False
+ALLOWED_HOSTS = ["*"]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": config("CRM_POSTGRES_DB", cast=str),
+        "USER": config("CRM_POSTGRES_USER", cast=str),
+        "PASSWORD": config("CRM_POSTGRES_PASSWORD", cast=str),
+        "HOST": config("CRM_POSTGRES_HOST", cast=str),
+        "PORT": config("CRM_POSTGRES_PORT", cast=int),
+    }
+}
+=== ./settings/env/__init__.py ===
+
+=== ./settings/urls.py ===
+from django.contrib import admin
+from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
+
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/courses/", include("apps.courses.urls")),
+    path("api/lessons/", include("apps.lessons.urls")),
+    path("api/auths/v1/", include("apps.auths.urls")),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+=== ./settings/wsgi.py ===
+import os
+
+from django.core.wsgi import get_wsgi_application
+
+from settings.conf import ENV_ID
+
+
+assert ENV_ID, "Environmental value is not set"
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", f"settings.env.{ENV_ID}")
+
+application = get_wsgi_application()
+
+=== ./settings/__init__.py ===
+from settings.celery import app as celery_app
+
+__all__ = ("celery_app",)

@@ -4,6 +4,7 @@ from django.db.models import Count, Q
 from apps.attempts.models import TestQuestionAttempt
 from apps.lessons.models import TestQuestion
 
+from django.utils.translation import gettext as _
 
 def get_attempt_result(attempt_id: int, user) -> dict:
     """
@@ -18,7 +19,7 @@ def get_attempt_result(attempt_id: int, user) -> dict:
     ).first()
 
     if attempt is None:
-        raise ValueError("Attempt not found.")
+        raise ValueError(_("Attempt not found."))
 
     total_questions = TestQuestion.objects.filter(
         block=attempt.test_question_block,

@@ -1,9 +1,14 @@
 from django.db import models
 from django.conf import settings
 from apps.abstracts.models import AbstractBaseModel
+from django.utils.translation import gettext_lazy as _
 
 class TestQuestionAttempt(AbstractBaseModel):
     """Model of the questions block attempt by the user"""
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", _("In progress")
+        COMPLETED = "completed", _("Completed")
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -16,7 +21,8 @@ class TestQuestionAttempt(AbstractBaseModel):
     )
     status=models.CharField(
         max_length=20,
-        default="in_progress",
+        choices=Status.choices,
+        default=Status.IN_PROGRESS,
     )
     def __str__(self):
         return f"Test attempt of the user {self.user.email} in block {self.test_question_block}"
