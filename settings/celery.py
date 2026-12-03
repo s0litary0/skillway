@@ -25,4 +25,9 @@ app.conf.beat_schedule = {
         "task": "attempts.close_stale_attempts",
         "schedule": crontab(minute=0),
     },
+    "delete_exported_lessons-daily": {
+        "task": "delete_exported_lessons",
+        "schedule": crontab(hour=0, minute=0)
+        # "schedule": crontab(minute="*/1"),
+    }
 }

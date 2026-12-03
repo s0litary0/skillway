@@ -185,5 +185,163 @@ msgid "Russian"
 msgstr "Орыс"
 
 #: .\settings\base.py:130
+#: apps/courses/permissions.py:11
+msgid "Permission denied. Only staff can change this data."
+msgstr "Рұқсат жоқ. Бұл деректерді тек қызметкерлер өзгерте алады."
+
+#: apps/courses/permissions.py:30
+msgid "Permission denied. You are not the author of this object."
+msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
+
+#: apps/courses/serializers/categories.py:48
+msgid "Category with this name already exists."
+msgstr "Бұл атаумен санат бұрыннан бар."
+
+#: apps/courses/serializers/courses.py:103
+msgid "Choose at least one category."
+msgstr "Кемінде бір санатты таңдаңыз."
+
+#: apps/courses/serializers/courses.py:121
+msgid "You already have a course with this name."
+msgstr "Сізде бұл атаумен курс бұрыннан бар."
+
+#: apps/courses/serializers/reviews.py:70
+msgid "You can't review your own course."
+msgstr "Өз курсыңызға пікір қалдыруға болмайды."
+
+#: apps/courses/serializers/reviews.py:79
+msgid "Only the students of the course can leave a review."
+msgstr "Пікірді тек курс студенттері қалдыра алады."
+
+#: apps/courses/serializers/reviews.py:85
+msgid "You have already reviewed this course."
+msgstr "Сіз бұл курсқа пікір қалдырып қойдыңыз."
+
+#: apps/courses/views.py:75 apps/courses/views.py:101 apps/courses/views.py:119
+msgid "Category"
+msgstr "Санат"
+
+#: apps/courses/views.py:205 apps/courses/views.py:229
+#: apps/courses/views.py:248 apps/courses/views.py:296
+msgid "Course"
+msgstr "Курс"
+
+#: apps/courses/views.py:354 apps/courses/views.py:380
+#: apps/courses/views.py:398
+msgid "Review"
+msgstr "Пікір"
+
+#: apps/lessons/admin.py:44
+#, python-format
+msgid "%d object was successfully soft deleted"
+msgid_plural "%d objects were successfully soft deleted"
+msgstr[0] "%d нысан жұмсақ түрде сәтті жойылды"
+msgstr[1] "%d нысан жұмсақ түрде сәтті жойылды"
+
+#: apps/lessons/models.py:26
+msgid "Lesson title"
+msgstr "Сабақ атауы"
+
+#: apps/lessons/models.py:31
+msgid "Lesson description"
+msgstr "Сабақ сипаттамасы"
+
+#: apps/lessons/models.py:37
+msgid "Related course"
+msgstr "Байланысты курс"
+
+#: apps/lessons/models.py:40
+msgid "Lesson order"
+msgstr "Сабақ реті"
+
+#: apps/lessons/models.py:53
+msgid "Lessons"
+msgstr "Сабақтар"
+
+#: apps/lessons/models.py:65
+msgid "Text"
+msgstr "Мәтін"
+
+#: apps/lessons/models.py:66
+msgid "Video"
+msgstr "Бейне"
+
+#: apps/lessons/models.py:67 apps/lessons/models.py:138
+msgid "Test questions"
+msgstr "Тест сұрақтары"
+
+#: apps/lessons/models.py:73
+msgid "Lesson block type"
+msgstr "Сабақ блогының түрі"
+
+#: apps/lessons/models.py:77
+msgid "Lesson block title"
+msgstr "Сабақ блогының атауы"
+
+#: apps/lessons/models.py:82
+msgid "Lesson block description"
+msgstr "Сабақ блогының сипаттамасы"
+
+#: apps/lessons/models.py:88
+msgid "Related lesson"
+msgstr "Байланысты сабақ"
+
+#: apps/lessons/models.py:91
+msgid "Lesson block order"
+msgstr "Сабақ блогының реті"
+
+#: apps/lessons/models.py:95
+msgid "Lesson block payload"
+msgstr "Сабақ блогының деректері"
+
+#: apps/lessons/models.py:120
+msgid "Test question"
+msgstr "Тест сұрағы"
+
+#: apps/lessons/models.py:126
+msgid "Question hint"
+msgstr "Сұраққа кеңес"
+
+#: apps/lessons/models.py:132
+msgid "Related test question block"
+msgstr "Байланысты тест сұрақтары блогы"
+
+#: apps/lessons/models.py:148
+msgid "Test question answer"
+msgstr "Тест сұрағының жауабы"
+
+#: apps/lessons/models.py:153
+msgid "Is correct answer"
+msgstr "Дұрыс жауап па"
+
+#: apps/lessons/models.py:159
+msgid "Related test question"
+msgstr "Байланысты тест сұрағы"
+
+#: apps/lessons/models.py:165
+msgid "Test question answers"
+msgstr "Тест сұрақтарының жауаптары"
+
+#: apps/lessons/serializers/lesson_blocks.py:38
+msgid "This order is already used in this lesson."
+msgstr "Бұл реттік нөмір осы сабақта әлдеқашан қолданылған."
+
+#: apps/lessons/serializers/lesson_blocks.py:116
+msgid "At least one answer must be marked as correct."
+msgstr "Кемінде бір жауап дұрыс деп белгіленуі керек."
+
+#: apps/lessons/serializers/lesson_blocks.py:293
+msgid "Updating lesson block requires lesson ID."
+msgstr "Сабақ блогын жаңарту үшін сабақ ID-і қажет."
+
+#: settings/base.py:128
+msgid "English"
+msgstr "Ағылшын"
+
+#: settings/base.py:129
+msgid "Russian"
+msgstr "Орыс"
+
+#: settings/base.py:130
 msgid "Kazakh"
 msgstr "Қазақ"
