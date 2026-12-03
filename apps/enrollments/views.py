@@ -5,7 +5,6 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
 from rest_framework.status import (
@@ -26,6 +25,10 @@ from apps.enrollments.models import (
     Enrollment,
     LessonBlockProgress,
     LessonProgress,
+)
+from apps.enrollments.permissions import(
+    IsEnrollmentActiveOrReadOnly,
+    IsEnrollmentOwnerOrStaff,
 )
 from apps.enrollments.serializers.enrollments import (
     EnrollmentCreateSerializer,
@@ -60,7 +63,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
     queryset = Enrollment.objects.filter(
         deleted_at__isnull=True
     ).select_related("course", "student")
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsEnrollmentOwnerOrStaff,)
     pagination_class = DefaultPagination
    
     def get_user_queryset(self) -> QuerySet[Enrollment]:
@@ -268,7 +271,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
     queryset = LessonProgress.objects.filter(
         deleted_at__isnull=True, enrollment__deleted_at__isnull=True
     ).select_related("enrollment", "lesson")
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsEnrollmentOwnerOrStaff, IsEnrollmentActiveOrReadOnly,)
     pagination_class = DefaultPagination
     
     def list(
@@ -400,7 +403,7 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         lesson_progress__deleted_at__isnull=True,
         lesson_progress__enrollment__deleted_at__isnull=True,
     ).select_related("lesson_progress__enrollment", "lesson_block")
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsEnrollmentOwnerOrStaff, IsEnrollmentActiveOrReadOnly,)
     pagination_class = DefaultPagination
     
     def list(
@@ -439,6 +442,9 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
         
+        self.check_object_permissions(
+            request=request, obj=kwargs["validated_data"]["lesson_progress"]
+        )
         block_progress: LessonBlockProgress = kwargs["serializer"].save()
         services.sync_lesson_completion(block_progress.lesson_progress)
         
