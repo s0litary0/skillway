@@ -34,11 +34,11 @@ msgstr "Слишком много запросов. Попробуйте поз�
 
 #: .\apps\attempts\models.py:9
 msgid "In progress"
-msgstr ""
+msgstr "В процессе"
 
 #: .\apps\attempts\models.py:10
 msgid "Completed"
-msgstr ""
+msgstr "Завершено"
 
 #: .\apps\attempts\permissions.py:8
 #, fuzzy
@@ -50,11 +50,10 @@ msgstr "Доступ запрещён. Вы не являетесь авторо
 #: .\apps\attempts\services\answer_service.py:57
 #: .\apps\attempts\services\attempt_service.py:92
 msgid "This attempt is already completed."
-msgstr ""
+msgstr "Данная попытка уже завершена"
 
 #: .\apps\attempts\serializers\answers.py:64
 #: .\apps\attempts\serializers\attempts.py:55
-#, fuzzy
 #| msgid "%(entity)s ID is required."
 msgid "This field is required."
 msgstr "Необходим ID: %(entity)s."
@@ -62,59 +61,59 @@ msgstr "Необходим ID: %(entity)s."
 #: .\apps\attempts\services\answer_service.py:31
 #: .\apps\attempts\services\result_service.py:22
 msgid "Attempt not found."
-msgstr ""
+msgstr "Попытка не найдена"
 
 #: .\apps\attempts\services\answer_service.py:40
 msgid "Question not found in this attempt's block."
-msgstr ""
+msgstr "Вопрос не найден в этом блоке попытки"
 
 #: .\apps\attempts\services\answer_service.py:49
 msgid "Selected answer not found for this question."
-msgstr ""
+msgstr "Выбранный ответ не найден для этого вопроса"
 
 #: .\apps\attempts\services\answer_service.py:76
 msgid "This question is already answered."
-msgstr ""
+msgstr "Этот вопрос уже отвечен"
 
 #: .\apps\attempts\services\attempt_service.py:22
 msgid "Test question block not found."
-msgstr ""
+msgstr "Блок тестовых вопросов не найден"
 
 #: .\apps\attempts\services\attempt_service.py:25
 msgid "This block is not a test questions block."
-msgstr ""
+msgstr "Этот блок не является блоком тестовых вопросов"
 
 #: .\apps\attempts\tasks.py:30
 msgid "Your test result"
-msgstr ""
+msgstr "Результат вашего теста"
 
 #: .\apps\attempts\tasks.py:31
 #, python-format
 msgid "Correct answers: %(correct)s of %(total)s (%(percentage)s%%)"
-msgstr ""
+msgstr "Правильные ответы: %(correct) от %(total) (%(percentage)s%%)"
 
 #: .\apps\attempts\views.py:64 .\apps\attempts\views.py:75
 #: .\apps\attempts\views.py:80 .\apps\attempts\views.py:89
 #: .\apps\attempts\views.py:103 .\apps\attempts\views.py:117
 msgid "Attempt"
-msgstr ""
+msgstr "Попытка"
 
 #: .\apps\attempts\views.py:108
 msgid "Finish the attempt first."
-msgstr ""
+msgstr "Сначала закончите попытку"
 
 #: .\apps\attempts\views.py:143 .\apps\attempts\views.py:154
 #: .\apps\attempts\views.py:161
 msgid "Answer"
-msgstr ""
+msgstr "Ответ"
 
 #: .\apps\auths\serializers\users.py:40
 msgid "Email already exists"
-msgstr ""
+msgstr "Учетная запись уже существует"
 
 #: .\apps\auths\serializers\users.py:69
 msgid "Invalid email or password."
-msgstr ""
+msgstr "Неверный email или пароль"
 
 #: .\apps\auths\views.py:50 .\apps\auths\views.py:88
 #, fuzzy
