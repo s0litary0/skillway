@@ -1,6 +1,9 @@
 from typing import Any, Type
 
 from django.db.models import Prefetch
+from django.core.cache import cache
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 
 from rest_framework.viewsets import ViewSet
 from rest_framework.request import Request as DRFRequest
@@ -22,6 +25,7 @@ from apps.abstracts.mixins import DRFResponseMixin
 from apps.abstracts.decorators import (
     validate_serializer_data,
     find_queryset_object_by_query_pk,
+    throttle,
 )
 from apps.abstracts.paginators import DefaultPagination
 from apps.lessons.serializers.lessons import (
@@ -34,15 +38,21 @@ from apps.lessons.serializers.lesson_blocks import (
     LessonBlockListSerializer,
     LessonBlockCreateSerializer,
     LessonBlockDetailSerializer,
-    LessonBlockUpdateSerializer
+    LessonBlockUpdateSerializer,
 )
 from apps.lessons.permissions import (
     IsLessonCompletedOrStaff,
     IsLessonOwner,
-    IsTeacher,
 )
 from apps.lessons.models import Lesson, LessonBlock
 from apps.auths.models import User
+
+
+LESSONS_CACHE_KEY: str = "lessons:list"
+LESSONS_CACHE_TIMEOUT: int = 60 * 5  # 5 minutes
+
+LESSON_BLOCKS_CACHE_KEY: str = "lesson_blocks:list"
+LESSON_BLOCKS_CACHE_TIMEOUT: int = 60 * 5  # 5 minutes
 
 
 class LessonViewSet(DRFResponseMixin, ViewSet):
@@ -70,19 +80,31 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
 
         return [AllowAny()]
 
+    @throttle(rate="5/m")
+    # @method_decorator(cache_page(timeout=LESSON_BLOCKS_CACHE_TIMEOUT, key_prefix=LESSONS_CACHE_KEY))
     def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """List all lessons"""
 
-        lessons = self.queryset.all().order_by("-created_at")
+        data = cache.get(key=LESSONS_CACHE_KEY)
+        if data is None:
+            lessons = self.queryset.all().order_by("-created_at")
+            cache.set(
+                key=LESSONS_CACHE_KEY,
+                value=LessonListSerializer(lessons, many=True).data,
+                timeout=LESSONS_CACHE_TIMEOUT,
+            )
+        return DRFResponse(data=data, status=HTTP_200_OK)
 
-        return self.get_drf_response(
-            request=request,
-            data=lessons,
-            serializer_class=LessonListSerializer,
-            many=True,
-            paginator=self.pagination_class(),
-            status_code=HTTP_200_OK,
-        )
+        # lessons = self.queryset.all().order_by("-created_at")
+
+        # return self.get_drf_response(
+        #     request=request,
+        #     data=lessons,
+        #     serializer_class=LessonListSerializer,
+        #     many=True,
+        #     paginator=self.pagination_class(),
+        #     status_code=HTTP_200_OK,
+        # )
 
     @find_queryset_object_by_query_pk(queryset=queryset, entity_name="Lesson")
     def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
@@ -92,7 +114,11 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_lesson)
 
         show_answers = self._should_show_answers(user=request.user, lesson=found_lesson)
-        serializer_context = {"request": request, "view": self, "show_answers": show_answers}
+        serializer_context = {
+            "request": request,
+            "view": self,
+            "show_answers": show_answers,
+        }
 
         return self.get_drf_response(
             request=request,
@@ -110,6 +136,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         # validated_data: dict[str, Any] = kwargs["validated_data"]
 
         new_lesson: Lesson = serializer.save()
+        # cache.delete_pattern(LESSONS_CACHE_KEY)
 
         return self.get_drf_response(
             request=request,
@@ -129,6 +156,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_lesson)
         serializer: LessonUpdateSerializer = kwargs["serializer"]
         serializer.save()
+        # cache.delete_pattern(LESSONS_CACHE_KEY)
 
         return DRFResponse(serializer.data, status=HTTP_200_OK)
 
@@ -139,6 +167,7 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         found_lesson: Lesson = kwargs["object"]
         self.check_object_permissions(request=request, obj=found_lesson)
         found_lesson.delete()
+        # cache.delete_pattern(LESSONS_CACHE_KEY)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
@@ -163,7 +192,11 @@ class LessonViewSet(DRFResponseMixin, ViewSet):
         blocks = found_lesson.blocks.filter(deleted_at__isnull=True).order_by("order")
 
         show_answers = self._should_show_answers(user=request.user, lesson=found_lesson)
-        serializer_context = {"request": request, "view": self, "show_answers": show_answers}
+        serializer_context = {
+            "request": request,
+            "view": self,
+            "show_answers": show_answers,
+        }
 
         if request.method == "GET":
             return self.get_drf_response(
@@ -222,7 +255,7 @@ class LessonBlockViewSet(DRFResponseMixin, ViewSet):
         return [AllowAny()]
         return [IsAdminUser()]
 
-
+    @throttle(rate="5/m")
     def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """List all lesson blocks"""
 
