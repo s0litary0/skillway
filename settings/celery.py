@@ -20,5 +20,10 @@ app.conf.beat_schedule = {
     "auths-flush-expired-tokens-daily":{
         "task": "auths.flush_expired_tokens",
         "schedule": crontab(hour=0, minute=0),
+    },
+    "delete_exported_lessons-daily": {
+        "task": "delete_exported_lessons",
+        "schedule": crontab(hour=0, minute=0)
+        # "schedule": crontab(minute="*/1"),
     }
 }

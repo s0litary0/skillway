@@ -1,3 +1,4 @@
+from django.utils.translation import gettext_lazy as _
 from django.db.models import (
     CharField,
     TextField,
@@ -22,21 +23,21 @@ class Lesson(AbstractBaseModel):
 
     name = CharField(
         max_length=NAME_MAX_LENGTH, 
-        verbose_name="Lesson title"
+        verbose_name=_("Lesson title")
     )
     description = TextField(
         blank=True, 
         default="", 
-        verbose_name="Lesson description"
+        verbose_name=_("Lesson description")
     )
     course = ForeignKey(
         to=Course,
         on_delete=PROTECT,
         related_name="lessons",
-        verbose_name="Related course",
+        verbose_name=_("Related course"),
     )
     order = PositiveIntegerField(
-        verbose_name="Lesson order"
+        verbose_name=_("Lesson order")
     )
 
     class Meta:
@@ -49,7 +50,7 @@ class Lesson(AbstractBaseModel):
                 name="unique_course_order",
             )
         ]
-        verbose_name_plural = "Lessons"
+        verbose_name_plural = _("Lessons")
 
 
 class LessonBlock(AbstractBaseModel):
@@ -61,37 +62,37 @@ class LessonBlock(AbstractBaseModel):
     class Type(TextChoices):
         """Type choices for lesson block model"""
 
-        TEXT = "text", "Text"
-        VIDEO = "video", "Video"
-        TEST_QUESTIONS = "test_questions", "Test questions"
+        TEXT = "text", _("Text")
+        VIDEO = "video", _("Video")
+        TEST_QUESTIONS = "test_questions", _("Test questions")
 
     type = CharField(
         max_length=TYPE_MAX_LENGTH,
         default=Type.TEXT,
         choices=Type.choices,
-        verbose_name="Lesson block type",
+        verbose_name=_("Lesson block type"),
     )
     name = CharField(
         max_length=NAME_MAX_LENGTH, 
-        verbose_name="Lesson block title"
+        verbose_name=_("Lesson block title")
     )
     description = TextField(
         blank=True, 
         default="", 
-        verbose_name="Lesson block description"
+        verbose_name=_("Lesson block description")
     )
     lesson = ForeignKey(
         to=Lesson,
         on_delete=PROTECT,
         related_name="blocks",
-        verbose_name="Related lesson",
+        verbose_name=_("Related lesson"),
     )
     order = PositiveIntegerField(
-        verbose_name="Lesson block order"
+        verbose_name=_("Lesson block order")
     )
     payload = JSONField(
         default=dict,
-        verbose_name="Lesson block payload"
+        verbose_name=_("Lesson block payload")
     )
 
     class Meta:
@@ -116,25 +117,25 @@ class TestQuestion(AbstractBaseModel):
 
     question = CharField(
         max_length=QUESTION_MAX_LENGTH, 
-        verbose_name="Test question"
+        verbose_name=_("Test question")
     )
     hint = CharField(
         blank=True, 
         default="", 
         max_length=HINT_MAX_LENGTH, 
-        verbose_name="Question hint"
+        verbose_name=_("Question hint")
     )
     block = ForeignKey(
         to=LessonBlock,
         on_delete=PROTECT,
         related_name="test_questions",
-        verbose_name="Related test question block",
+        verbose_name=_("Related test question block"),
     )
 
     class Meta:
         """TestQuestion model Meta"""
 
-        verbose_name_plural = "Test questions"
+        verbose_name_plural = _("Test questions")
 
 
 class TestQuestionAnswer(AbstractBaseModel):
@@ -142,26 +143,26 @@ class TestQuestionAnswer(AbstractBaseModel):
 
     ANSWER_MAX_LENGTH = 200
 
-    answer = CharField(
+    text = CharField(
         max_length=ANSWER_MAX_LENGTH, 
-        verbose_name="Test question answer"
+        verbose_name=_("Test question answer")
     )
     is_correct = BooleanField(
         default=False, 
         blank=True, 
-        verbose_name="Is correct answer"
+        verbose_name=_("Is correct answer")
     )
     test_question = ForeignKey(
         to=TestQuestion,
         on_delete=PROTECT,
         related_name="answers",
-        verbose_name="Related test question",
+        verbose_name=_("Related test question"),
     )
 
     class Meta:
         """TestQuestionAnswer model Meta"""
 
-        verbose_name_plural = "Test question answers"
+        verbose_name_plural = _("Test question answers")
 
 
 
