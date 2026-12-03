@@ -8,6 +8,7 @@ from apps.enrollments.views import (
     LessonProgressViewSet,
 )
 
+# router makes all the urls for us
 router = DefaultRouter(trailing_slash=False)
 router.register(
     prefix="enrollments",
@@ -26,5 +27,5 @@ router.register(
 )
 
 urlpatterns = [
-    path("v1/", include(router.urls)),
+    path("v1/", include(router.urls)),  # api version
 ]

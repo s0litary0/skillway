@@ -6,40 +6,45 @@ from apps.enrollments.models import Enrollment, LessonProgress
 from apps.lessons.models import LessonBlock
 
 
-# Cache keys: one report for every enrollment and one set of counters for every user
+# keys for redis
 PROGRESS_CACHE_KEY: str = "enrollments:progress:{enrollment_id}"
 STATS_CACHE_KEY: str = "enrollments:stats:{user_id}"
 CACHE_TIMEOUT: int = 60 * 5  # 5 minutes
 
 
 def get_progress_report(enrollment: Enrollment) -> dict[str, int]:
-    """Progress report of one enrollment, cached in Redis"""
+    """Progress of one enrollment (with cache)."""
 
     key: str = PROGRESS_CACHE_KEY.format(enrollment_id=enrollment.pk)
     report: dict[str, int] | None = cache.get(key)
 
-    # None means there is nothing in Redis: count in the database and save
+    # not in cache yet, so count it and save
     if report is None:
-        report = {"progress": enrollment.progress, **get_lessons_statistics(enrollment)}
+        report = {
+            "progress": enrollment.progress,
+            **get_lessons_statistics(enrollment),
+        }
         cache.set(key, report, CACHE_TIMEOUT)
 
     return report
 
 
 def get_user_stats(user_id: int) -> dict[str, int]:
-    """Number of enrollments of the user by status, cached in Redis"""
+    """How many active/completed/dropped courses the user has."""
 
     key: str = STATS_CACHE_KEY.format(user_id=user_id)
     result: dict[str, int] | None = cache.get(key)
 
     if result is None:
-        # Group enrollments of the user by status and count them
+        # count enrollments for each status
         rows = (
-            Enrollment.objects.filter(student_id=user_id, deleted_at__isnull=True)
+            Enrollment.objects.filter(
+                student_id=user_id, deleted_at__isnull=True
+            )
             .values("status")
             .annotate(total=Count("id"))
         )
-        # Start with zeros, so every status is always present in the response
+        # start from 0 so all statuses are in the response
         result = {status: 0 for status in Enrollment.Status.values}
         for row in rows:
             result[row["status"]] = row["total"]
@@ -50,7 +55,7 @@ def get_user_stats(user_id: int) -> dict[str, int]:
 
 
 def clear_enrollment_cache(enrollment: Enrollment) -> None:
-    """Delete the cached data when the enrollment changes"""
+    """Call this after any change, or user sees old numbers."""
 
     cache.delete_many(
         [
@@ -61,12 +66,10 @@ def clear_enrollment_cache(enrollment: Enrollment) -> None:
 
 
 def get_lessons_statistics(enrollment: Enrollment) -> dict[str, int]:
-    """Count all lessons of the course and the lessons completed by the student"""
+    """Count all lessons and finished lessons."""
 
-    # All non-deleted lessons of the course
     lessons = enrollment.course.lessons.filter(deleted_at__isnull=True)
 
-    # Completed lessons of this enrollment
     completed: int = LessonProgress.objects.filter(
         enrollment=enrollment,
         lesson__in=lessons,
@@ -78,19 +81,21 @@ def get_lessons_statistics(enrollment: Enrollment) -> dict[str, int]:
 
 
 def recalculate_enrollment_progress(enrollment: Enrollment) -> None:
-    """Recalculate the course progress in percents"""
+    """Update the percent of the course."""
 
     statistics: dict[str, int] = get_lessons_statistics(enrollment)
     total: int = statistics["total_lessons"]
 
-    # A course without lessons has 0 percent (we must not divide by zero)
-    enrollment.progress = statistics["completed_lessons"] * 100 // total if total else 0
+    # check total, otherwise division by zero
+    enrollment.progress = (
+        statistics["completed_lessons"] * 100 // total if total else 0
+    )
     enrollment.save(update_fields=["progress", "updated_at"])
     clear_enrollment_cache(enrollment)
 
 
 def sync_lesson_completion(lesson_progress: LessonProgress) -> None:
-    """Mark the lesson as completed when all of its blocks are completed"""
+    """If all blocks are done, the lesson is done too."""
 
     blocks = LessonBlock.objects.filter(
         lesson_id=lesson_progress.lesson_id, deleted_at__isnull=True
@@ -100,10 +105,12 @@ def sync_lesson_completion(lesson_progress: LessonProgress) -> None:
     ).count()
     is_completed: bool = blocks.exists() and completed == blocks.count()
 
-    # Save only if the value has really changed
+    # save only if something changed
     if is_completed != lesson_progress.is_completed:
         lesson_progress.is_completed = is_completed
         lesson_progress.completed_at = timezone.now() if is_completed else None
-        lesson_progress.save(update_fields=["is_completed", "completed_at", "updated_at"])
+        lesson_progress.save(
+            update_fields=["is_completed", "completed_at", "updated_at"]
+        )
 
     recalculate_enrollment_progress(lesson_progress.enrollment)
