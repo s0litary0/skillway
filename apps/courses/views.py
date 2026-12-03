@@ -213,6 +213,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CourseDetailSerializer,
         )
 
+    @throttle(rate="10/m")
     @validate_serializer_data(serializer_class=CourseCreateSerializer)
     def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Create a new course, the current user becomes the author"""
