@@ -19,7 +19,7 @@ class TestQuestionAttempt(AbstractBaseModel):
         default="in_progress",
     )
     def __str__(self):
-        return f"Test attempt of the user {self.user.username} in block {self.test_question_block}"
+        return f"Test attempt of the user {self.user.email} in block {self.test_question_block}"
 
 class TestQuestionAttemptAnswer(AbstractBaseModel):
     """Model of the response to certain one question in the attempt"""
