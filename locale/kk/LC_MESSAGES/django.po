@@ -1,64 +1,347 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: skillway\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 16:18+0500\n"
 "Language: kk\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "English"
-msgstr "Ағылшын"
-
-msgid "Russian"
-msgstr "Орыс"
-
-msgid "Kazakh"
-msgstr "Қазақ"
-
-msgid "Category with this name already exists."
-msgstr "Бұл атаумен санат бұрыннан бар."
-
-msgid "Choose at least one category."
-msgstr "Кемінде бір санатты таңдаңыз."
-
-msgid "You already have a course with this name."
-msgstr "Сізде бұл атаумен курс бұрыннан бар."
-
-msgid "You can't review your own course."
-msgstr "Өз курсыңызға пікір қалдыруға болмайды."
-
-msgid "Only the students of the course can leave a review."
-msgstr "Пікірді тек курс студенттері қалдыра алады."
-
-msgid "You have already reviewed this course."
-msgstr "Сіз бұл курсқа пікір қалдырып қойдыңыз."
-
-msgid "Permission denied. Only staff can change this data."
-msgstr "Рұқсат жоқ. Бұл деректерді тек қызметкерлер өзгерте алады."
-
-msgid "Permission denied. You are not the author of this object."
-msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
-
+#: .\apps\abstracts\decorators.py:94
+#, python-format
 msgid "%(entity)s ID is required."
 msgstr "%(entity)s ID міндетті."
 
+#: .\apps\abstracts\decorators.py:100
+#, python-format
 msgid "%(entity)s ID must be a number."
 msgstr "%(entity)s ID сан болуы керек."
 
+#: .\apps\abstracts\decorators.py:111
+#, python-format
 msgid "%(entity)s with ID %(pk)s hasn't been found."
 msgstr "ID %(pk)s бар «%(entity)s» табылмады."
 
+#: .\apps\abstracts\decorators.py:121
+#, python-format
 msgid "Multiple %(entity)s objects returned for ID %(pk)s."
 msgstr "ID %(pk)s үшін бірнеше «%(entity)s» объектісі табылды."
 
+#: .\apps\abstracts\decorators.py:159
 msgid "Too many requests. Please try again later."
 msgstr "Сұраулар тым көп. Кейінірек қайталап көріңіз."
 
+#: .\apps\attempts\models.py:9
+msgid "In progress"
+msgstr ""
+
+#: .\apps\attempts\models.py:10
+msgid "Completed"
+msgstr ""
+
+#: .\apps\attempts\permissions.py:8
+#, fuzzy
+#| msgid "Permission denied. You are not the author of this object."
+msgid "You are not the owner of this attempt."
+msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
+
+#: .\apps\attempts\permissions.py:19
+#: .\apps\attempts\services\answer_service.py:57
+#: .\apps\attempts\services\attempt_service.py:92
+msgid "This attempt is already completed."
+msgstr ""
+
+#: .\apps\attempts\serializers\answers.py:64
+#: .\apps\attempts\serializers\attempts.py:55
+#, fuzzy
+#| msgid "%(entity)s ID is required."
+msgid "This field is required."
+msgstr "%(entity)s ID міндетті."
+
+#: .\apps\attempts\services\answer_service.py:31
+#: .\apps\attempts\services\result_service.py:22
+msgid "Attempt not found."
+msgstr ""
+
+#: .\apps\attempts\services\answer_service.py:40
+msgid "Question not found in this attempt's block."
+msgstr ""
+
+#: .\apps\attempts\services\answer_service.py:49
+msgid "Selected answer not found for this question."
+msgstr ""
+
+#: .\apps\attempts\services\answer_service.py:76
+msgid "This question is already answered."
+msgstr ""
+
+#: .\apps\attempts\services\attempt_service.py:22
+msgid "Test question block not found."
+msgstr ""
+
+#: .\apps\attempts\services\attempt_service.py:25
+msgid "This block is not a test questions block."
+msgstr ""
+
+#: .\apps\attempts\tasks.py:30
+msgid "Your test result"
+msgstr ""
+
+#: .\apps\attempts\tasks.py:31
+#, python-format
+msgid "Correct answers: %(correct)s of %(total)s (%(percentage)s%%)"
+msgstr ""
+
+#: .\apps\attempts\views.py:64 .\apps\attempts\views.py:75
+#: .\apps\attempts\views.py:80 .\apps\attempts\views.py:89
+#: .\apps\attempts\views.py:103 .\apps\attempts\views.py:117
+msgid "Attempt"
+msgstr ""
+
+#: .\apps\attempts\views.py:108
+msgid "Finish the attempt first."
+msgstr ""
+
+#: .\apps\attempts\views.py:143 .\apps\attempts\views.py:154
+#: .\apps\attempts\views.py:161
+msgid "Answer"
+msgstr ""
+
+#: .\apps\auths\serializers\users.py:40
+msgid "Email already exists"
+msgstr ""
+
+#: .\apps\auths\serializers\users.py:69
+msgid "Invalid email or password."
+msgstr ""
+
+#: .\apps\auths\views.py:50 .\apps\auths\views.py:88
+#, fuzzy
+#| msgid "Too many requests. Please try again later."
+msgid "Too many requests. Try again later."
+msgstr "Сұраулар тым көп. Кейінірек қайталап көріңіз."
+
+#: .\apps\courses\permissions.py:11
+msgid "Permission denied. Only staff can change this data."
+msgstr "Рұқсат жоқ. Бұл деректерді тек қызметкерлер өзгерте алады."
+
+#: .\apps\courses\permissions.py:30
+msgid "Permission denied. You are not the author of this object."
+msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
+
+#: .\apps\courses\serializers\categories.py:48
+msgid "Category with this name already exists."
+msgstr "Бұл атаумен санат бұрыннан бар."
+
+#: .\apps\courses\serializers\courses.py:103
+msgid "Choose at least one category."
+msgstr "Кемінде бір санатты таңдаңыз."
+
+#: .\apps\courses\serializers\courses.py:121
+msgid "You already have a course with this name."
+msgstr "Сізде бұл атаумен курс бұрыннан бар."
+
+#: .\apps\courses\serializers\reviews.py:70
+msgid "You can't review your own course."
+msgstr "Өз курсыңызға пікір қалдыруға болмайды."
+
+#: .\apps\courses\serializers\reviews.py:79
+msgid "Only the students of the course can leave a review."
+msgstr "Пікірді тек курс студенттері қалдыра алады."
+
+#: .\apps\courses\serializers\reviews.py:85
+msgid "You have already reviewed this course."
+msgstr "Сіз бұл курсқа пікір қалдырып қойдыңыз."
+
+#: .\apps\courses\views.py:75 .\apps\courses\views.py:101
+#: .\apps\courses\views.py:119
 msgid "Category"
 msgstr "Санат"
 
+#: .\apps\courses\views.py:205 .\apps\courses\views.py:229
+#: .\apps\courses\views.py:248 .\apps\courses\views.py:296
 msgid "Course"
 msgstr "Курс"
 
+#: .\apps\courses\views.py:354 .\apps\courses\views.py:380
+#: .\apps\courses\views.py:398
 msgid "Review"
 msgstr "Пікір"
+
+#: .\apps\lessons\admin.py:44
+#, python-format
+msgid "%d object was successfully soft deleted"
+msgid_plural "%d objects were successfully soft deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: .\settings\base.py:128
+msgid "English"
+msgstr "Ағылшын"
+
+#: .\settings\base.py:129
+msgid "Russian"
+msgstr "Орыс"
+
+#: .\settings\base.py:130
+#: apps/courses/permissions.py:11
+msgid "Permission denied. Only staff can change this data."
+msgstr "Рұқсат жоқ. Бұл деректерді тек қызметкерлер өзгерте алады."
+
+#: apps/courses/permissions.py:30
+msgid "Permission denied. You are not the author of this object."
+msgstr "Рұқсат жоқ. Сіз бұл объектінің авторы емессіз."
+
+#: apps/courses/serializers/categories.py:48
+msgid "Category with this name already exists."
+msgstr "Бұл атаумен санат бұрыннан бар."
+
+#: apps/courses/serializers/courses.py:103
+msgid "Choose at least one category."
+msgstr "Кемінде бір санатты таңдаңыз."
+
+#: apps/courses/serializers/courses.py:121
+msgid "You already have a course with this name."
+msgstr "Сізде бұл атаумен курс бұрыннан бар."
+
+#: apps/courses/serializers/reviews.py:70
+msgid "You can't review your own course."
+msgstr "Өз курсыңызға пікір қалдыруға болмайды."
+
+#: apps/courses/serializers/reviews.py:79
+msgid "Only the students of the course can leave a review."
+msgstr "Пікірді тек курс студенттері қалдыра алады."
+
+#: apps/courses/serializers/reviews.py:85
+msgid "You have already reviewed this course."
+msgstr "Сіз бұл курсқа пікір қалдырып қойдыңыз."
+
+#: apps/courses/views.py:75 apps/courses/views.py:101 apps/courses/views.py:119
+msgid "Category"
+msgstr "Санат"
+
+#: apps/courses/views.py:205 apps/courses/views.py:229
+#: apps/courses/views.py:248 apps/courses/views.py:296
+msgid "Course"
+msgstr "Курс"
+
+#: apps/courses/views.py:354 apps/courses/views.py:380
+#: apps/courses/views.py:398
+msgid "Review"
+msgstr "Пікір"
+
+#: apps/lessons/admin.py:44
+#, python-format
+msgid "%d object was successfully soft deleted"
+msgid_plural "%d objects were successfully soft deleted"
+msgstr[0] "%d нысан жұмсақ түрде сәтті жойылды"
+msgstr[1] "%d нысан жұмсақ түрде сәтті жойылды"
+
+#: apps/lessons/models.py:26
+msgid "Lesson title"
+msgstr "Сабақ атауы"
+
+#: apps/lessons/models.py:31
+msgid "Lesson description"
+msgstr "Сабақ сипаттамасы"
+
+#: apps/lessons/models.py:37
+msgid "Related course"
+msgstr "Байланысты курс"
+
+#: apps/lessons/models.py:40
+msgid "Lesson order"
+msgstr "Сабақ реті"
+
+#: apps/lessons/models.py:53
+msgid "Lessons"
+msgstr "Сабақтар"
+
+#: apps/lessons/models.py:65
+msgid "Text"
+msgstr "Мәтін"
+
+#: apps/lessons/models.py:66
+msgid "Video"
+msgstr "Бейне"
+
+#: apps/lessons/models.py:67 apps/lessons/models.py:138
+msgid "Test questions"
+msgstr "Тест сұрақтары"
+
+#: apps/lessons/models.py:73
+msgid "Lesson block type"
+msgstr "Сабақ блогының түрі"
+
+#: apps/lessons/models.py:77
+msgid "Lesson block title"
+msgstr "Сабақ блогының атауы"
+
+#: apps/lessons/models.py:82
+msgid "Lesson block description"
+msgstr "Сабақ блогының сипаттамасы"
+
+#: apps/lessons/models.py:88
+msgid "Related lesson"
+msgstr "Байланысты сабақ"
+
+#: apps/lessons/models.py:91
+msgid "Lesson block order"
+msgstr "Сабақ блогының реті"
+
+#: apps/lessons/models.py:95
+msgid "Lesson block payload"
+msgstr "Сабақ блогының деректері"
+
+#: apps/lessons/models.py:120
+msgid "Test question"
+msgstr "Тест сұрағы"
+
+#: apps/lessons/models.py:126
+msgid "Question hint"
+msgstr "Сұраққа кеңес"
+
+#: apps/lessons/models.py:132
+msgid "Related test question block"
+msgstr "Байланысты тест сұрақтары блогы"
+
+#: apps/lessons/models.py:148
+msgid "Test question answer"
+msgstr "Тест сұрағының жауабы"
+
+#: apps/lessons/models.py:153
+msgid "Is correct answer"
+msgstr "Дұрыс жауап па"
+
+#: apps/lessons/models.py:159
+msgid "Related test question"
+msgstr "Байланысты тест сұрағы"
+
+#: apps/lessons/models.py:165
+msgid "Test question answers"
+msgstr "Тест сұрақтарының жауаптары"
+
+#: apps/lessons/serializers/lesson_blocks.py:38
+msgid "This order is already used in this lesson."
+msgstr "Бұл реттік нөмір осы сабақта әлдеқашан қолданылған."
+
+#: apps/lessons/serializers/lesson_blocks.py:116
+msgid "At least one answer must be marked as correct."
+msgstr "Кемінде бір жауап дұрыс деп белгіленуі керек."
+
+#: apps/lessons/serializers/lesson_blocks.py:293
+msgid "Updating lesson block requires lesson ID."
+msgstr "Сабақ блогын жаңарту үшін сабақ ID-і қажет."
+
+#: settings/base.py:128
+msgid "English"
+msgstr "Ағылшын"
+
+#: settings/base.py:129
+msgid "Russian"
+msgstr "Орыс"
+
+#: settings/base.py:130
+msgid "Kazakh"
+msgstr "Қазақ"

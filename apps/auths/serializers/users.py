@@ -35,7 +35,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value: str) -> str:
         value = value.lower()
-        if User.objects.filter(email__iexact=value).exist():
+        if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(
                 _("Email already exists")
             )

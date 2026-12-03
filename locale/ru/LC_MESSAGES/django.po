@@ -1,64 +1,188 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: skillway\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 16:18+0500\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "English"
-msgstr "Английский"
-
-msgid "Russian"
-msgstr "Русский"
-
-msgid "Kazakh"
-msgstr "Казахский"
-
-msgid "Category with this name already exists."
-msgstr "Категория с таким названием уже существует."
-
-msgid "Choose at least one category."
-msgstr "Выберите хотя бы одну категорию."
-
-msgid "You already have a course with this name."
-msgstr "У вас уже есть курс с таким названием."
-
-msgid "You can't review your own course."
-msgstr "Нельзя оставить отзыв на собственный курс."
-
-msgid "Only the students of the course can leave a review."
-msgstr "Оставить отзыв могут только студенты курса."
-
-msgid "You have already reviewed this course."
-msgstr "Вы уже оставили отзыв на этот курс."
-
-msgid "Permission denied. Only staff can change this data."
-msgstr "Доступ запрещён. Изменять эти данные могут только сотрудники."
-
-msgid "Permission denied. You are not the author of this object."
-msgstr "Доступ запрещён. Вы не являетесь автором этого объекта."
-
+#: .\apps\abstracts\decorators.py:94
+#, python-format
 msgid "%(entity)s ID is required."
 msgstr "Необходим ID: %(entity)s."
 
+#: .\apps\abstracts\decorators.py:100
+#, python-format
 msgid "%(entity)s ID must be a number."
 msgstr "ID объекта «%(entity)s» должен быть числом."
 
+#: .\apps\abstracts\decorators.py:111
+#, python-format
 msgid "%(entity)s with ID %(pk)s hasn't been found."
 msgstr "Объект «%(entity)s» с ID %(pk)s не найден."
 
+#: .\apps\abstracts\decorators.py:121
+#, python-format
 msgid "Multiple %(entity)s objects returned for ID %(pk)s."
 msgstr "Для ID %(pk)s найдено несколько объектов «%(entity)s»."
 
+#: .\apps\abstracts\decorators.py:159
 msgid "Too many requests. Please try again later."
 msgstr "Слишком много запросов. Попробуйте позже."
 
+#: .\apps\attempts\models.py:9
+msgid "In progress"
+msgstr "В процессе"
+
+#: .\apps\attempts\models.py:10
+msgid "Completed"
+msgstr "Завершено"
+
+#: .\apps\attempts\permissions.py:8
+#, fuzzy
+#| msgid "Permission denied. You are not the author of this object."
+msgid "You are not the owner of this attempt."
+msgstr "Доступ запрещён. Вы не являетесь автором этого объекта."
+
+#: .\apps\attempts\permissions.py:19
+#: .\apps\attempts\services\answer_service.py:57
+#: .\apps\attempts\services\attempt_service.py:92
+msgid "This attempt is already completed."
+msgstr "Данная попытка уже завершена"
+
+#: .\apps\attempts\serializers\answers.py:64
+#: .\apps\attempts\serializers\attempts.py:55
+#| msgid "%(entity)s ID is required."
+msgid "This field is required."
+msgstr "Необходим ID: %(entity)s."
+
+#: .\apps\attempts\services\answer_service.py:31
+#: .\apps\attempts\services\result_service.py:22
+msgid "Attempt not found."
+msgstr "Попытка не найдена"
+
+#: .\apps\attempts\services\answer_service.py:40
+msgid "Question not found in this attempt's block."
+msgstr "Вопрос не найден в этом блоке попытки"
+
+#: .\apps\attempts\services\answer_service.py:49
+msgid "Selected answer not found for this question."
+msgstr "Выбранный ответ не найден для этого вопроса"
+
+#: .\apps\attempts\services\answer_service.py:76
+msgid "This question is already answered."
+msgstr "Этот вопрос уже отвечен"
+
+#: .\apps\attempts\services\attempt_service.py:22
+msgid "Test question block not found."
+msgstr "Блок тестовых вопросов не найден"
+
+#: .\apps\attempts\services\attempt_service.py:25
+msgid "This block is not a test questions block."
+msgstr "Этот блок не является блоком тестовых вопросов"
+
+#: .\apps\attempts\tasks.py:30
+msgid "Your test result"
+msgstr "Результат вашего теста"
+
+#: .\apps\attempts\tasks.py:31
+#, python-format
+msgid "Correct answers: %(correct)s of %(total)s (%(percentage)s%%)"
+msgstr "Правильные ответы: %(correct) от %(total) (%(percentage)s%%)"
+
+#: .\apps\attempts\views.py:64 .\apps\attempts\views.py:75
+#: .\apps\attempts\views.py:80 .\apps\attempts\views.py:89
+#: .\apps\attempts\views.py:103 .\apps\attempts\views.py:117
+msgid "Attempt"
+msgstr "Попытка"
+
+#: .\apps\attempts\views.py:108
+msgid "Finish the attempt first."
+msgstr "Сначала закончите попытку"
+
+#: .\apps\attempts\views.py:143 .\apps\attempts\views.py:154
+#: .\apps\attempts\views.py:161
+msgid "Answer"
+msgstr "Ответ"
+
+#: .\apps\auths\serializers\users.py:40
+msgid "Email already exists"
+msgstr "Учетная запись уже существует"
+
+#: .\apps\auths\serializers\users.py:69
+msgid "Invalid email or password."
+msgstr "Неверный email или пароль"
+
+#: .\apps\auths\views.py:50 .\apps\auths\views.py:88
+#, fuzzy
+#| msgid "Too many requests. Please try again later."
+msgid "Too many requests. Try again later."
+msgstr "Слишком много запросов. Попробуйте позже."
+
+#: .\apps\courses\permissions.py:11
+msgid "Permission denied. Only staff can change this data."
+msgstr "Доступ запрещён. Изменять эти данные могут только сотрудники."
+
+#: .\apps\courses\permissions.py:30
+msgid "Permission denied. You are not the author of this object."
+msgstr "Доступ запрещён. Вы не являетесь автором этого объекта."
+
+#: .\apps\courses\serializers\categories.py:48
+msgid "Category with this name already exists."
+msgstr "Категория с таким названием уже существует."
+
+#: .\apps\courses\serializers\courses.py:103
+msgid "Choose at least one category."
+msgstr "Выберите хотя бы одну категорию."
+
+#: .\apps\courses\serializers\courses.py:121
+msgid "You already have a course with this name."
+msgstr "У вас уже есть курс с таким названием."
+
+#: .\apps\courses\serializers\reviews.py:70
+msgid "You can't review your own course."
+msgstr "Нельзя оставить отзыв на собственный курс."
+
+#: .\apps\courses\serializers\reviews.py:79
+msgid "Only the students of the course can leave a review."
+msgstr "Оставить отзыв могут только студенты курса."
+
+#: .\apps\courses\serializers\reviews.py:85
+msgid "You have already reviewed this course."
+msgstr "Вы уже оставили отзыв на этот курс."
+
+#: .\apps\courses\views.py:75 .\apps\courses\views.py:101
+#: .\apps\courses\views.py:119
 msgid "Category"
 msgstr "Категория"
 
+#: .\apps\courses\views.py:205 .\apps\courses\views.py:229
+#: .\apps\courses\views.py:248 .\apps\courses\views.py:296
 msgid "Course"
 msgstr "Курс"
 
+#: .\apps\courses\views.py:354 .\apps\courses\views.py:380
+#: .\apps\courses\views.py:398
 msgid "Review"
 msgstr "Отзыв"
+
+#: .\apps\lessons\admin.py:44
+#, python-format
+msgid "%d object was successfully soft deleted"
+msgid_plural "%d objects were successfully soft deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: .\settings\base.py:128
+msgid "English"
+msgstr "Английский"
+
+#: .\settings\base.py:129
+msgid "Russian"
+msgstr "Русский"
+
+#: .\settings\base.py:130
+msgid "Kazakh"
+msgstr "Казахский"
