@@ -39,4 +39,4 @@ class TestQuestionAttemptAnswer(AbstractBaseModel):
     )
 
     def __str__(self):
-        return f"Response to the question '{self.test_question}' from the user {self.test_question_attempt.user.username}"
+        return f"Response to the question '{self.test_question}' from the user {self.test_question_attempt.user.email}"
