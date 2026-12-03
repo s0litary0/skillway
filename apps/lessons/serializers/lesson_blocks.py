@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.utils.translation import gettext
 from django.db import transaction
 
 from rest_framework.serializers import (
@@ -32,7 +33,11 @@ def validate_unique_block_order(
         queryset = queryset.exclude(pk=instance.pk)
 
     if queryset.exists():
-        raise ValidationError({"order": "This order is already used in this lesson."})
+        raise ValidationError(detail=[
+            {
+                "order": gettext("This order is already used in this lesson.")
+            }
+        ])
 
 
 def validate_payload_data(block_type: LessonBlock.Type, payload: dict[str, Any] | None) -> Any:
@@ -105,7 +110,13 @@ class TestQuestionPayloadSerializer(Serializer):
         """Check if at least 1 answer is marked correct"""
 
         if not any(answer["is_correct"] for answer in value):
-            raise ValidationError("At least one answer must be marked as correct.")
+            raise ValidationError(
+                detail=[
+                    {
+                        "payload": gettext("At least one answer must be marked as correct.")
+                    }
+                ]
+            )
 
         return value
 
@@ -276,7 +287,13 @@ class LessonBlockUpdateSerializer(LessonBlockBaseSerializer):
             self.instance.lesson_id if self.instance else None
         )
         if not lesson:
-            raise ValidationError("Updating lesson block requires lesson ID.")
+            raise ValidationError(
+                detail=[
+                    {
+                        "lesson": gettext("Updating lesson block requires lesson ID.")
+                    }
+                ]
+            )
 
     
         if "order" in attrs:

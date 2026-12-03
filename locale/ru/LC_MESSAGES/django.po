@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: skillway\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 06:56+0000\n"
+"POT-Creation-Date: 2026-12-03 09:45+0000\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -40,7 +40,7 @@ msgstr "Email уже существует"
 msgid "Invalid email or password."
 msgstr "Неверный email или пароль"
 
-#: apps/auths/views.py:50 apps/auths/views.py:88
+#: apps/auths/views.py:50 apps/auths/views.py:90
 #, fuzzy
 #| msgid "Too many requests. Please try again later."
 msgid "Too many requests. Try again later."
@@ -96,8 +96,104 @@ msgstr "Отзыв"
 #, python-format
 msgid "%d object was successfully soft deleted"
 msgid_plural "%d objects were successfully soft deleted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d объект успешно мягко удалён"
+msgstr[1] "%d объектов успешно мягко удалено"
+
+#: apps/lessons/models.py:26
+msgid "Lesson title"
+msgstr "Название урока"
+
+#: apps/lessons/models.py:31
+msgid "Lesson description"
+msgstr "Описание урока"
+
+#: apps/lessons/models.py:37
+msgid "Related course"
+msgstr "Связанный курс"
+
+#: apps/lessons/models.py:40
+msgid "Lesson order"
+msgstr "Порядок урока"
+
+#: apps/lessons/models.py:53
+msgid "Lessons"
+msgstr "Уроки"
+
+#: apps/lessons/models.py:65
+msgid "Text"
+msgstr "Текст"
+
+#: apps/lessons/models.py:66
+msgid "Video"
+msgstr "Видео"
+
+#: apps/lessons/models.py:67 apps/lessons/models.py:138
+msgid "Test questions"
+msgstr "Тестовые вопросы"
+
+#: apps/lessons/models.py:73
+msgid "Lesson block type"
+msgstr "Тип блока урока"
+
+#: apps/lessons/models.py:77
+msgid "Lesson block title"
+msgstr "Название блока урока"
+
+#: apps/lessons/models.py:82
+msgid "Lesson block description"
+msgstr "Описание блока урока"
+
+#: apps/lessons/models.py:88
+msgid "Related lesson"
+msgstr "Связанный урок"
+
+#: apps/lessons/models.py:91
+msgid "Lesson block order"
+msgstr "Порядок блока урока"
+
+#: apps/lessons/models.py:95
+msgid "Lesson block payload"
+msgstr "Содержимое блока урока"
+
+#: apps/lessons/models.py:120
+msgid "Test question"
+msgstr "Тестовый вопрос"
+
+#: apps/lessons/models.py:126
+msgid "Question hint"
+msgstr "Подсказка к вопросу"
+
+#: apps/lessons/models.py:132
+msgid "Related test question block"
+msgstr "Связанный блок тестовых вопросов"
+
+#: apps/lessons/models.py:148
+msgid "Test question answer"
+msgstr "Ответ на тестовый вопрос"
+
+#: apps/lessons/models.py:153
+msgid "Is correct answer"
+msgstr "Правильный ответ"
+
+#: apps/lessons/models.py:159
+msgid "Related test question"
+msgstr "Связанный тестовый вопрос"
+
+#: apps/lessons/models.py:165
+msgid "Test question answers"
+msgstr "Ответы на тестовые вопросы"
+
+#: apps/lessons/serializers/lesson_blocks.py:38
+msgid "This order is already used in this lesson."
+msgstr "Этот порядковый номер уже используется в этом уроке."
+
+#: apps/lessons/serializers/lesson_blocks.py:116
+msgid "At least one answer must be marked as correct."
+msgstr "Хотя бы один ответ должен быть отмечен как правильный."
+
+#: apps/lessons/serializers/lesson_blocks.py:293
+msgid "Updating lesson block requires lesson ID."
+msgstr "Для обновления блока урока требуется ID урока."
 
 #: settings/base.py:128
 msgid "English"
