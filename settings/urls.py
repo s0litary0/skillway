@@ -9,6 +9,8 @@ urlpatterns = [
     path("api/courses/", include("apps.courses.urls")),
     path("api/lessons/", include("apps.lessons.urls")),
     path("api/enrollments/", include("apps.enrollments.urls")),
+    path("api/attempts/", include("apps.attempts.urls")),
+    path("api/auths/v1/", include("apps.auths.urls")),
 ]
 
 if settings.DEBUG:

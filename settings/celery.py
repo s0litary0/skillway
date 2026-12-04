@@ -21,4 +21,17 @@ app.conf.beat_schedule = {
         "task": "enrollments.remind_inactive_students",
         "schedule": crontab(hour=9, minute=0),  # every day at 09:00 UTC
     },
+    "auths-flush-expired-tokens-daily":{
+        "task": "auths.flush_expired_tokens",
+        "schedule": crontab(hour=0, minute=0),
+    },
+    "close-stale-attempts-hourly": {
+        "task": "attempts.close_stale_attempts",
+        "schedule": crontab(minute=0),
+    },
+    "delete_exported_lessons-daily": {
+        "task": "delete_exported_lessons",
+        "schedule": crontab(hour=0, minute=0)
+        # "schedule": crontab(minute="*/1"),
+    }
 }

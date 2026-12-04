@@ -40,6 +40,7 @@ from apps.courses.serializers.courses import (
     CourseDetailSerializer,
     CourseCreateSerializer,
     CourseUpdateSerializer,
+    CourseStatsSerializer,
 )
 from apps.courses.serializers.reviews import (
     ReviewListFiltersSerializer,
@@ -161,9 +162,9 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
     def get_permissions(self):
         """Permissions for the actions"""
 
-        if self.action in ["list", "retrieve", "reviews", "popular"]:
+        if self.action in ["list", "retrieve", "reviews", "popular", "similar"]:
             permission_classes = [AllowAny]
-        elif self.action in ["partial_update", "destroy"]:
+        elif self.action in ["partial_update", "destroy", "stats"]:
             permission_classes = [IsAuthenticated, IsAuthorOrStaff]
         else:
             permission_classes = [IsAuthenticated]
@@ -212,6 +213,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CourseDetailSerializer,
         )
 
+    @throttle(rate="10/m")
     @validate_serializer_data(serializer_class=CourseCreateSerializer)
     def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
         """Create a new course, the current user becomes the author"""
@@ -237,6 +239,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_course)
         serializer: CourseUpdateSerializer = kwargs["serializer"]
         serializer.save()
+        services.clear_similar_courses_cache(found_course.pk)
         notify_students_course_updated.delay(found_course.pk)
 
         return self.get_drf_response(
@@ -253,6 +256,7 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         self.check_object_permissions(request=request, obj=found_course)
         found_course.delete()
         cache.delete(services.POPULAR_COURSES_CACHE_KEY)
+        services.clear_similar_courses_cache(found_course.pk)
 
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
@@ -290,6 +294,44 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             data=top_courses,
             serializer_class=CourseListSerializer,
             many=True,
+        )
+
+    @action(methods=("GET",), detail=True, url_path="similar", url_name="similar")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    def similar(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Courses with the same categories (the ids are cached in Redis)"""
+
+        found_course: Course = kwargs["object"]
+        similar_ids: list[int] = services.get_similar_courses_ids_cached(found_course)
+
+        courses_by_id: dict[int, Course] = {
+            course.id: course for course in self.queryset.filter(id__in=similar_ids)
+        }
+        similar_courses: list[Course] = [
+            courses_by_id[course_id]
+            for course_id in similar_ids
+            if course_id in courses_by_id
+        ]
+
+        return self.get_drf_response(
+            request=request,
+            data=similar_courses,
+            serializer_class=CourseListSerializer,
+            many=True,
+        )
+
+    @action(methods=("GET",), detail=True, url_path="stats", url_name="stats")
+    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    def stats(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+        """Course statistics (only author or staff, cached in Redis)"""
+
+        found_course: Course = kwargs["object"]
+        self.check_object_permissions(request=request, obj=found_course)
+
+        return self.get_drf_response(
+            request=request,
+            data=services.get_course_stats_cached(found_course),
+            serializer_class=CourseStatsSerializer,
         )
 
     @action(methods=("GET",), detail=True, url_path="reviews", url_name="reviews")

@@ -1,14 +1,11 @@
 asgiref==3.12.1
 Django==6.1.2
 djangorestframework==3.18.3
-djangorestframework_simplejwt==5.5.1
+djangorestframework-simplejwt==5.5.1
+django-redis==7.0.0
+django-ratelimit==4.1.0
+celery[redis]==5.7.0
 pillow==12.3.0
 PyJWT==2.15.1
 python-decouple==3.8
 sqlparse==0.6.0
-pillow==12.3.0
-django-redis==7.0.0
-django-ratelimit==4.1.0
-celery==5.7.0
-# required by the Celery Redis transport (kombu)
-packaging==26.3

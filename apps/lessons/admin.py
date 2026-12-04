@@ -155,13 +155,13 @@ class LessonBlockAdmin(LessonAppModelAdmin):
             {
                 "description": "Block general information",
                 # "classes": ["collapse"],
-                "fields": [("id", "name", "lesson", "order"), "description"],
+                "fields": [("id", "name", "lesson", "type", "order"), "description"],
             },
         ),
         (
             "Payload",
             {
-                "fields": ["data"],
+                "fields": ["payload"],
                 "classes": ["collapse"],
             },
         ),
@@ -219,7 +219,7 @@ class TestQuestionAdmin(LessonAppModelAdmin):
             {
                 "description": "TestQuestion general information",
                 # "classes": ["collapse"],
-                "fields": [("id", "question", "hint"), "test_question_block"],
+                "fields": [("id", "question", "hint"), "block"],
             },
         ),
         (
@@ -248,14 +248,14 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
 
     list_display = [
         "id",
-        "answer",
+        "text",
         "test_question__question",
         "is_correct",
         "is_deleted",
     ]
-    list_display_links = ["answer"]
+    list_display_links = ["text"]
     list_editable = ["is_correct"]
-    search_fields = ["answer", "question"]
+    search_fields = ["text", "question"]
     search_help_text = "Search by answer and question"
     fieldsets = [
         (
@@ -263,7 +263,7 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
             {
                 "description": "TestQuestionAnswer general information",
                 # "classes": ["collapse"],
-                "fields": [("id", "answer", "is_correct"), "test_question"],
+                "fields": [("id", "text", "is_correct"), "test_question"],
             },
         ),
         (
