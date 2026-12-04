@@ -1,0 +1,78 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: skillway\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Active"
+msgstr "Active"
+
+msgid "Completed"
+msgstr "Completed"
+
+msgid "Dropped"
+msgstr "Dropped"
+
+msgid "Enrollment"
+msgstr "Enrollment"
+
+msgid "Lesson progress"
+msgstr "Lesson progress"
+
+msgid "Block progress"
+msgstr "Block progress"
+
+msgid "You can't enroll in your own course."
+msgstr "You can't enroll in your own course."
+
+msgid "You are already enrolled in this course."
+msgstr "You are already enrolled in this course."
+
+#, python-format
+msgid "Can't change status from '%(current)s' to '%(value)s'."
+msgstr "Can't change status from '%(current)s' to '%(value)s'."
+
+msgid "This is not your enrollment."
+msgstr "This is not your enrollment."
+
+msgid "Enrollment is not active."
+msgstr "Enrollment is not active."
+
+msgid "This lesson is not from your course."
+msgstr "This lesson is not from your course."
+
+msgid "Progress for this lesson already exists."
+msgstr "Progress for this lesson already exists."
+
+msgid "This is not your lesson progress."
+msgstr "This is not your lesson progress."
+
+msgid "This block does not belong to the lesson."
+msgstr "This block does not belong to the lesson."
+
+msgid "Progress for this block already exists."
+msgstr "Progress for this block already exists."
+
+msgid "Only an active enrollment can be dropped."
+msgstr "Only an active enrollment can be dropped."
+
+msgid "Only a dropped enrollment can be resumed."
+msgstr "Only a dropped enrollment can be resumed."
+
+msgid "Only an active enrollment can be completed."
+msgstr "Only an active enrollment can be completed."
+
+msgid "Complete all lessons of the course first."
+msgstr "Complete all lessons of the course first."
+
+msgid "The lesson is already completed."
+msgstr "The lesson is already completed."
+
+msgid "Permission denied! This is not your enrollment."
+msgstr "Permission denied! This is not your enrollment."
+
+msgid "Permission denied! Enrollment is not active."
+msgstr "Permission denied! Enrollment is not active."
