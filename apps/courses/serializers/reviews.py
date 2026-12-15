@@ -61,28 +61,43 @@ class ReviewCreateSerializer(ReviewBaseSerializer):
         fields = ["course", "rating", "comment"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """business rule, only students of the course, one review per student"""
+        """Only students of the course, one review per student"""
 
         user = self.context["request"].user
         course: Course = attrs["course"]
 
         if course.author_id == user.id:
-            raise ValidationError({"course": [_("You can't review your own course.")]})
+            raise ValidationError(
+                {"course": [_("You can't review your own course.")]}
+            )
 
-        is_student: bool = Enrollment.objects.filter(
-            student=user,
-            course=course,
-            deleted_at__isnull=True,
-        ).exclude(status=Enrollment.Status.DROPPED).exists()
+        is_student: bool = (
+            Enrollment.objects.filter(
+                student=user,
+                course=course,
+                deleted_at__isnull=True,
+            )
+            .exclude(status=Enrollment.Status.DROPPED)
+            .exists()
+        )
         if not is_student:
             raise ValidationError(
-                {"course": [_("Only the students of the course can leave a review.")]}
+                {
+                    "course": [
+                        _(
+                            "Only the students of the course "
+                            "can leave a review."
+                        )
+                    ]
+                }
             )
 
         if Review.objects.filter(
             author=user, course=course, deleted_at__isnull=True
         ).exists():
-            raise ValidationError({"course": [_("You have already reviewed this course.")]})
+            raise ValidationError(
+                {"course": [_("You have already reviewed this course.")]}
+            )
 
         return super().validate(attrs)
 
