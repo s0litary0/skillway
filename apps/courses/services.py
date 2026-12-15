@@ -6,7 +6,6 @@ from django.db.models import Count, Q, Avg
 from apps.courses.models import Course
 from apps.enrollments.models import Enrollment
 
-
 CATEGORIES_CACHE_KEY: str = "categories:list"
 CATEGORIES_CACHE_TIMEOUT: int = 60 * 5
 
@@ -52,7 +51,9 @@ def refresh_popular_courses_cache() -> list[int]:
 def get_similar_courses_ids(course: Course) -> list[int]:
     """IDS of the courses with the same categories (the most similar firs)"""
 
-    category_ids: list[int] = list(course.categories.values_list("id", flat=True))
+    category_ids: list[int] = list(
+        course.categories.values_list("id", flat=True)
+    )
     if not category_ids:
         return []
 
@@ -113,8 +114,10 @@ def get_course_stats(course: Course) -> dict[str, Any]:
         total=Count("id"), avg_rating=Avg("rating")
     )
 
-    #how many reviews have 
-    rating_distribution: dict[str, int] = {str(star): 0 for star in range(1, 6)}
+    # how many reviews have
+    rating_distribution: dict[str, int] = {
+        str(star): 0 for star in range(1, 6)
+    }
     for row in reviews.values("rating").annotate(count=Count("id")):
         rating_distribution[str(row["rating"])] = row["count"]
 
@@ -137,7 +140,7 @@ def get_course_stats(course: Course) -> dict[str, Any]:
         "avg_progress": round(enrollments_stats["avg_progress"] or 0, 1),
         "reviews_count": reviews_stats["total"],
         "avg_rating": round(avg_rating, 1) if avg_rating is not None else None,
-        "rating_distribution": rating_distribution
+        "rating_distribution": rating_distribution,
     }
 
 
