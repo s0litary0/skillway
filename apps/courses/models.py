@@ -14,7 +14,10 @@ class Category(AbstractBaseModel):
         return self.name
 
 class Course(AbstractBaseModel):
-    name = models.CharField(max_length=200)
+
+    NAME_MAX_LENGTH = 200
+
+    name = models.CharField(max_length=NAME_MAX_LENGTH)
     description = models.TextField()
     image = models.ImageField(upload_to="photos/courses/", blank=True, null=True)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="courses")

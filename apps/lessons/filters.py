@@ -1,11 +1,13 @@
-from collections.abc import Iterable
 from typing import Any
+from collections.abc import Iterable
 
 from django.contrib.admin import SimpleListFilter
 from django.db.models import QuerySet
 
 
 class OrderListFilter(SimpleListFilter):
+    """Admin order based filter"""
+
     title = "Order"
     parameter_name = "order"
 

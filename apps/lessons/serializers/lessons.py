@@ -1,7 +1,9 @@
-from rest_framework.serializers import ModelSerializer
+from rest_framework.serializers import Serializer, ModelSerializer, CharField
 
+from apps.courses.serializers.courses import CourseDetailSerializer
 from apps.lessons.serializers.lesson_blocks import LessonBlockListSerializer
 from apps.lessons.models import Lesson
+from apps.courses.models import Course
 
 
 class LessonBaseSerializer(ModelSerializer):
@@ -17,10 +19,10 @@ class LessonBaseSerializer(ModelSerializer):
 class LessonListSerializer(LessonBaseSerializer):
     """Serializer for listing lessons"""
 
+    course = CourseDetailSerializer(read_only=True)
+
     class Meta(LessonBaseSerializer.Meta):
         """Meta data of the Serializer"""
-
-        # TODO: add nested serializer for course if needed
 
         fields = [
             "id",
@@ -29,8 +31,20 @@ class LessonListSerializer(LessonBaseSerializer):
             "course",
             "order",
             "created_at",
-            # "deleted_at",
         ]
+
+
+class LessonListFiltersSerializer(Serializer):
+    """Serializer for lesson list filters"""
+
+    name = CharField(
+        max_length=Lesson.NAME_MAX_LENGTH, 
+        default=""
+    )
+    course = CharField(
+        max_length=Course.NAME_MAX_LENGTH,
+        default=""
+    )
 
 
 class LessonDetailSerializer(LessonBaseSerializer):
@@ -49,11 +63,11 @@ class LessonDetailSerializer(LessonBaseSerializer):
             "order",
             "blocks",
             "created_at",
-            # "deleted_at"
         ]
 
     def get_blocks(self, obj):
         """Get not softly deleted blocks"""
+
         blocks = obj.blocks.filter(deleted_at__isnull=True)
         return LessonBlockListSerializer(blocks, many=True).data
 
@@ -64,12 +78,7 @@ class LessonCreateSerializer(LessonBaseSerializer):
     class Meta(LessonBaseSerializer.Meta):
         """Meta data of the Serializer"""
 
-        fields = [
-            "name",
-            "description",
-            "course",
-            "order"
-        ]
+        fields = ["name", "description", "course", "order"]
 
 
 class LessonUpdateSerializer(LessonBaseSerializer):
@@ -78,8 +87,4 @@ class LessonUpdateSerializer(LessonBaseSerializer):
     class Meta(LessonBaseSerializer.Meta):
         """Meta data of the Serializer"""
 
-        fields = [
-            "name",
-            "description",
-            "order"
-        ]
+        fields = ["name", "description", "order"]
