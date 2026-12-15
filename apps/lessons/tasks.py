@@ -1,14 +1,13 @@
 from typing import Any
 from pathlib import Path
 from celery import shared_task
-from django.core.mail import send_mail
 
-
+from django.conf import settings
 from django.db.models import Prefetch
+from django.core.mail import send_mail
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.conf import settings
-
+from django.utils.translation import gettext
 
 from apps.lessons.serializers.lesson_blocks import LessonBlockDetailSerializer
 from apps.lessons.models import Lesson, LessonBlock
@@ -21,27 +20,26 @@ def render_block(block: LessonBlock) -> str:
     """Convert lesson block to string repr"""
 
     block_data: dict[str, Any] = LessonBlockDetailSerializer(block).data
-    # return str(block_data)
 
-    rendered = f"## {block_data["name"]}"
-    rendered += f"\n{block_data.get("description")}"
+    rendered = f"## {block_data['name']}"
+    rendered += f"\n{block_data.get('description')}"
 
     payload_data = block_data.get("payload") or {}
 
     if block.type == LessonBlock.Type.TEXT:
-        rendered += f"\n{payload_data.get("text")}"
+        rendered += f"\n{payload_data.get('text')}"
     elif block.type == LessonBlock.Type.VIDEO:
-        rendered += f"\n{payload_data.get("video_url")}"
+        rendered += f"\n{payload_data.get('video_url')}"
     elif block.type == LessonBlock.Type.TEST_QUESTIONS:
         test_question_block_renderd = ""
 
         for test_question in payload_data["test_questions"]:
-            test_question_block_renderd += f"**{test_question["question"]}**"
+            test_question_block_renderd += f"**{test_question['question']}**"
 
             answers_renderd = ""
 
             for number, answer in enumerate(test_question["answers"]):
-                answers_renderd += f"{number + 1}. {answer["text"]}\n"
+                answers_renderd += f"{number + 1}. {answer['text']}\n"
 
             test_question_block_renderd += f"\n{answers_renderd}"
 
@@ -49,16 +47,26 @@ def render_block(block: LessonBlock) -> str:
 
     return rendered
 
-@shared_task(name="export_lesson_to_markdown", bind=True, )
+
+@shared_task(
+    name="export_lesson_to_markdown",
+    bind=True,
+)
 def export_lesson_to_markdown(self, lesson_id: int) -> dict:
     """Genereate .md file for the lesson and store it in django storage"""
 
-    lesson = Lesson.objects.select_related("course").prefetch_related(
-        Prefetch(
-            lookup="blocks",
-            queryset=LessonBlock.objects.filter(deleted_at__isnull=True).order_by("order")
+    lesson = (
+        Lesson.objects.select_related("course")
+        .prefetch_related(
+            Prefetch(
+                lookup="blocks",
+                queryset=LessonBlock.objects.filter(deleted_at__isnull=True).order_by(
+                    "order"
+                ),
+            )
         )
-    ).get(id=lesson_id)
+        .get(id=lesson_id)
+    )
 
     parts = [f"# {lesson.name}"]
 
@@ -85,18 +93,13 @@ def export_lesson_to_markdown(self, lesson_id: int) -> dict:
         url = None
 
     send_mail(
-        subject=f"Lesson {lesson.name} markdown file",
+        subject=gettext("Lesson %(lesson_name)s markdown file") % {"lesson_name": lesson.name},
         message=markdown,
         from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[lesson.course.author.email]
+        recipient_list=[lesson.course.author.email],
     )
 
-    return {
-        "status": "ok",
-        "lesson_id": lesson.pk,
-        "path": saved_path,
-        "url": url
-    }
+    return {"status": "ok", "lesson_id": lesson.pk, "path": saved_path, "url": url}
 
 
 @shared_task(name="delete_exported_lessons")
@@ -104,13 +107,9 @@ def delete_exported_lessons() -> dict[str, Any]:
     """Delete all exported md files"""
 
     if not default_storage.exists(str(EXPORT_DIR)):
-        return {
-            "status": "ok",
-            "deleted": 0
-        }
+        return {"status": "ok", "deleted": 0}
 
     _, files = default_storage.listdir(str(EXPORT_DIR))
-
 
     deleted = 0
     errors = []
@@ -121,8 +120,4 @@ def delete_exported_lessons() -> dict[str, Any]:
         except Exception as e:
             errors.append(e)
 
-    return {
-        "status": "ok",
-        "deleted": deleted,
-        "errors": errors
-    }
+    return {"status": "ok", "deleted": deleted, "errors": errors}
