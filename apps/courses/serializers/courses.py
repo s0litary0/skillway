@@ -7,7 +7,7 @@ from rest_framework.serializers import (
     Serializer,
     CharField,
     DictField,
-    ChoiceField, 
+    ChoiceField,
     FloatField,
     IntegerField,
     PrimaryKeyRelatedField,

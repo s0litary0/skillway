@@ -7,7 +7,11 @@ from rest_framework.viewsets import ViewSet
 from rest_framework.decorators import action
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import (
+    AllowAny,
+    BasePermission,
+    IsAuthenticated,
+)
 from rest_framework.status import (
     HTTP_200_OK,
     HTTP_201_CREATED,
@@ -59,7 +63,9 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
     queryset = Category.objects.filter(deleted_at__isnull=True)
     permission_classes = (IsStaffOrReadOnly,)
 
-    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def list(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """list all categories"""
 
         data = cache.get(services.CATEGORIES_CACHE_KEY)
@@ -73,8 +79,12 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             )
         return DRFResponse(data=data, status=HTTP_200_OK)
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
-    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Category")
+    )
+    def retrieve(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Get the category by id"""
 
         return self.get_drf_response(
@@ -85,7 +95,9 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
 
     @throttle(rate="10/m")
     @validate_serializer_data(serializer_class=CategoryCreateSerializer)
-    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def create(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Create a new category (staff only)"""
 
         serializer: CategoryCreateSerializer = kwargs["serializer"]
@@ -99,7 +111,9 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Category")
+    )
     @validate_serializer_data(serializer_class=CategoryUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -117,8 +131,12 @@ class CategoryViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CategoryDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Category"))
-    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Category")
+    )
+    def destroy(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Delete the category (staff only)"""
 
         found_category: Category = kwargs["object"]
@@ -147,7 +165,9 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
                 filter=Q(reviews__deleted_at__isnull=True),
                 distinct=True,
             ),
-            avg_rating=Avg("reviews__rating", filter=Q(reviews__deleted_at__isnull=True)),
+            avg_rating=Avg(
+                "reviews__rating", filter=Q(reviews__deleted_at__isnull=True)
+            ),
         )
     )
     pagination_class = DefaultPagination
@@ -159,10 +179,18 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         "rating": "-avg_rating",
     }
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         """Permissions for the actions"""
 
-        if self.action in ["list", "retrieve", "reviews", "popular", "similar"]:
+        permission_classes: list[type[BasePermission]]
+
+        if self.action in [
+            "list",
+            "retrieve",
+            "reviews",
+            "popular",
+            "similar",
+        ]:
             permission_classes = [AllowAny]
         elif self.action in ["partial_update", "destroy", "stats"]:
             permission_classes = [IsAuthenticated, IsAuthorOrStaff]
@@ -172,10 +200,13 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         return [permission() for permission in permission_classes]
 
     @validate_serializer_data(serializer_class=CourseListFiltersSerializer)
-    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def list(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """
         List courses, 10 per page.
-        ?search=<text> ?category=<id> ?author=<id> ?ordering=newest|oldest|popular|rating
+        Filters: ?search=<text> ?category=<id> ?author=<id>
+        Ordering: ?ordering=newest|oldest|popular|rating
         """
 
         query_params: dict[str, Any] = kwargs["validated_data"]
@@ -203,8 +234,12 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             paginator=self.pagination_class(),
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
-    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
+    def retrieve(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Get the course by id"""
 
         return self.get_drf_response(
@@ -215,7 +250,9 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
 
     @throttle(rate="10/m")
     @validate_serializer_data(serializer_class=CourseCreateSerializer)
-    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def create(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Create a new course, the current user becomes the author"""
 
         serializer: CourseCreateSerializer = kwargs["serializer"]
@@ -228,7 +265,9 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
     @validate_serializer_data(serializer_class=CourseUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -248,8 +287,12 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CourseDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
-    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
+    def destroy(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Delete the course (only author or staff)"""
 
         found_course: Course = kwargs["object"]
@@ -261,27 +304,38 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         return DRFResponse(status=HTTP_204_NO_CONTENT)
 
     @action(methods=("GET",), detail=False, url_path="my", url_name="my")
-    def my(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def my(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Courses which were created by me"""
 
         return self.get_drf_response(
             request=request,
-            data=self.queryset.filter(author=request.user).order_by("-created_at"),
+            data=self.queryset.filter(author_id=request.user.pk).order_by(
+                "-created_at"
+            ),
             serializer_class=CourseListSerializer,
             many=True,
             paginator=self.pagination_class(),
         )
 
-    @action(methods=("GET",), detail=False, url_path="popular", url_name="popular")
-    def popular(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @action(
+        methods=("GET",), detail=False, url_path="popular", url_name="popular"
+    )
+    def popular(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Top 10 courses by the number of students"""
 
-        popular_ids: list[int] | None = cache.get(services.POPULAR_COURSES_CACHE_KEY)
+        popular_ids: list[int] | None = cache.get(
+            services.POPULAR_COURSES_CACHE_KEY
+        )
         if popular_ids is None:
             popular_ids = services.refresh_popular_courses_cache()
 
         courses_by_id: dict[int, Course] = {
-            course.id: course for course in self.queryset.filter(id__in=popular_ids)
+            course.id: course
+            for course in self.queryset.filter(id__in=popular_ids)
         }
         top_courses: list[Course] = [
             courses_by_id[course_id]
@@ -296,16 +350,25 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             many=True,
         )
 
-    @action(methods=("GET",), detail=True, url_path="similar", url_name="similar")
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
-    def similar(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @action(
+        methods=("GET",), detail=True, url_path="similar", url_name="similar"
+    )
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
+    def similar(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Courses with the same categories (the ids are cached in Redis)"""
 
         found_course: Course = kwargs["object"]
-        similar_ids: list[int] = services.get_similar_courses_ids_cached(found_course)
+        similar_ids: list[int] = services.get_similar_courses_ids_cached(
+            found_course
+        )
 
         courses_by_id: dict[int, Course] = {
-            course.id: course for course in self.queryset.filter(id__in=similar_ids)
+            course.id: course
+            for course in self.queryset.filter(id__in=similar_ids)
         }
         similar_courses: list[Course] = [
             courses_by_id[course_id]
@@ -321,8 +384,12 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
         )
 
     @action(methods=("GET",), detail=True, url_path="stats", url_name="stats")
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
-    def stats(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
+    def stats(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Course statistics (only author or staff, cached in Redis)"""
 
         found_course: Course = kwargs["object"]
@@ -334,9 +401,15 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
             serializer_class=CourseStatsSerializer,
         )
 
-    @action(methods=("GET",), detail=True, url_path="reviews", url_name="reviews")
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Course"))
-    def reviews(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @action(
+        methods=("GET",), detail=True, url_path="reviews", url_name="reviews"
+    )
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Course")
+    )
+    def reviews(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Reviews of the course, newest first"""
 
         found_course: Course = kwargs["object"]
@@ -358,11 +431,15 @@ class CourseViewSet(DRFResponseMixin, ViewSet):
 class ReviewViewSet(DRFResponseMixin, ViewSet):
     """Review ViewSet for handling review-related actions"""
 
-    queryset = Review.objects.filter(deleted_at__isnull=True).select_related("author")
+    queryset = Review.objects.filter(deleted_at__isnull=True).select_related(
+        "author"
+    )
     pagination_class = DefaultPagination
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         """Permissions for the actions"""
+
+        permission_classes: list[type[BasePermission]]
 
         if self.action in ["list", "retrieve"]:
             permission_classes = [AllowAny]
@@ -374,7 +451,9 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
         return [permission() for permission in permission_classes]
 
     @validate_serializer_data(serializer_class=ReviewListFiltersSerializer)
-    def list(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    def list(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """List reviews. ?course=<id> ?rating=<1-5>"""
 
         query_params: dict[str, Any] = kwargs["validated_data"]
@@ -393,8 +472,12 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             paginator=self.pagination_class(),
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
-    def retrieve(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Review")
+    )
+    def retrieve(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Get the review by id"""
 
         return self.get_drf_response(
@@ -405,8 +488,10 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
 
     @throttle(rate="5/m")
     @validate_serializer_data(serializer_class=ReviewCreateSerializer)
-    def create(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
-        """Leave a review (only students of the course, one review per course)"""
+    def create(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
+        """Leave a review (only students of the course, one per course)"""
 
         serializer: ReviewCreateSerializer = kwargs["serializer"]
         new_review: Review = serializer.save(author=request.user)
@@ -419,7 +504,9 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             status_code=HTTP_201_CREATED,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Review")
+    )
     @validate_serializer_data(serializer_class=ReviewUpdateSerializer)
     def partial_update(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -437,8 +524,12 @@ class ReviewViewSet(DRFResponseMixin, ViewSet):
             serializer_class=ReviewDetailSerializer,
         )
 
-    @find_queryset_object_by_query_pk(queryset=queryset, entity_name=_("Review"))
-    def destroy(self, request: DRFRequest, *args: Any, **kwargs: Any) -> DRFResponse:
+    @find_queryset_object_by_query_pk(
+        queryset=queryset, entity_name=_("Review")
+    )
+    def destroy(
+        self, request: DRFRequest, *args: Any, **kwargs: Any
+    ) -> DRFResponse:
         """Delete the review (only author or staff)"""
 
         found_review: Review = kwargs["object"]
