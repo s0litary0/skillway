@@ -43,6 +43,9 @@ class Lesson(AbstractBaseModel):
     class Meta:
         """Lesson model Meta"""
 
+        # ordering = ["order"]
+        # not free 
+
         constraints = [
             UniqueConstraint(
                 fields=("course", "order"),
@@ -50,6 +53,7 @@ class Lesson(AbstractBaseModel):
                 name="unique_course_order",
             )
         ]
+        verbose_name = _("Lesson")
         verbose_name_plural = _("Lessons")
 
 
@@ -92,13 +96,16 @@ class LessonBlock(AbstractBaseModel):
     )
     payload = JSONField(
         default=dict,
+        blank=True,
         verbose_name=_("Lesson block payload")
     )
 
     class Meta:
         """LessonBlock model Meta"""
 
-        ordering = ["order"]
+        # ordering = ["order"]
+        # not free
+
         constraints = [
             UniqueConstraint(
                 fields=("lesson", "order"),
@@ -106,7 +113,8 @@ class LessonBlock(AbstractBaseModel):
                 name="unique_lesson_order",
             )
         ]
-        verbose_name_plural = "Lesson blocks"
+        verbose_name = _("Lesson block")
+        verbose_name_plural = _("Lesson blocks")
 
 
 class TestQuestion(AbstractBaseModel):
@@ -120,9 +128,9 @@ class TestQuestion(AbstractBaseModel):
         verbose_name=_("Test question")
     )
     hint = CharField(
+        max_length=HINT_MAX_LENGTH, 
         blank=True, 
         default="", 
-        max_length=HINT_MAX_LENGTH, 
         verbose_name=_("Question hint")
     )
     block = ForeignKey(
@@ -135,6 +143,7 @@ class TestQuestion(AbstractBaseModel):
     class Meta:
         """TestQuestion model Meta"""
 
+        verbose_name = _("Test question")
         verbose_name_plural = _("Test questions")
 
 
@@ -162,8 +171,13 @@ class TestQuestionAnswer(AbstractBaseModel):
     class Meta:
         """TestQuestionAnswer model Meta"""
 
+        verbose_name = _("Test question answer")
         verbose_name_plural = _("Test question answers")
 
+
+"""
+Previous implementation of storing different lesson blocks in database
+"""
 
 
 # class TextBlock(LessonBlock):
