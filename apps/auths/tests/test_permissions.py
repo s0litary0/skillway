@@ -1,5 +1,4 @@
 from types import SimpleNamespace
-from urllib import request
 
 from django.test import SimpleTestCase
 
@@ -7,6 +6,7 @@ from apps.auths.permissions import (
     IsUserOwner,
     IsUserOwnerOrAdmin,
 )
+
 
 class IsUserOwnerTests(SimpleTestCase):
 
@@ -55,6 +55,7 @@ class IsUserOwnerTests(SimpleTestCase):
                 self.obj,
             )
         )
+
 
 class IsUserOwnerOrAdminTests(SimpleTestCase):
 
