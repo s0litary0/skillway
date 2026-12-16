@@ -20,14 +20,14 @@ class Enrollment(AbstractBaseModel):
 
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="enrollments",
         verbose_name=_("Student"),
         help_text=_("User who joined the course"),
     )
     course = models.ForeignKey(
         "courses.Course",
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="enrollments",
         verbose_name=_("Course"),
     )
@@ -110,7 +110,7 @@ class LessonProgress(AbstractBaseModel):
     )
     lesson = models.ForeignKey(
         "lessons.Lesson",
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="progress",
         verbose_name=_("Lesson"),
     )
@@ -171,7 +171,7 @@ class LessonBlockProgress(AbstractBaseModel):
     )
     lesson_block = models.ForeignKey(
         "lessons.LessonBlock",
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="progress",
         verbose_name=_("Lesson block"),
     )
