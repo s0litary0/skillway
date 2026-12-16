@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -7,24 +7,27 @@ from rest_framework.serializers import (
     ModelSerializer,
     PrimaryKeyRelatedField,
     SerializerMethodField,
-    ValidationError
+    ValidationError,
 )
+from rest_framework.utils.serializer_helpers import ReturnList
 
 from apps.enrollments.models import Enrollment, LessonProgress
-
 from apps.enrollments.serializers.lesson_block_progress import (
-    LessonBlockProgressListSerializer
+    LessonBlockProgressListSerializer,
 )
 from apps.lessons.models import Lesson
 
 
-class LessonProgressBaseSerializer(ModelSerializer):
+class LessonProgressBaseSerializer(ModelSerializer[LessonProgress]):
+    """Common model, every child picks its own fields."""
+
     class Meta:
         model = LessonProgress
-        fields = "__all__"
 
 
 class LessonProgressListSerializer(LessonProgressBaseSerializer):
+    """Short version for lists."""
+
     class Meta(LessonProgressBaseSerializer.Meta):
         fields = ["id", "lesson", "is_completed", "completed_at"]
 
@@ -42,16 +45,17 @@ class LessonProgressDetailSerializer(LessonProgressBaseSerializer):
             "is_completed",
             "block_progress",
             "created_at",
-            "completed_at"
+            "completed_at",
         ]
 
-    def get_block_progress(self, obj: LessonProgress) -> list:
+    def get_block_progress(self, obj: LessonProgress) -> ReturnList[Any]:
         """Don't show deleted blocks."""
 
         blocks = obj.block_progress.filter(
             deleted_at__isnull=True
         ).order_by("lesson_block__order")
-        return LessonBlockProgressListSerializer(blocks, many=True).data
+        serializer = LessonBlockProgressListSerializer(blocks, many=True)
+        return cast("ReturnList[Any]", serializer.data)
 
 
 class LessonProgressCreateSerializer(LessonProgressBaseSerializer):
@@ -93,16 +97,18 @@ class LessonProgressCreateSerializer(LessonProgressBaseSerializer):
         if LessonProgress.objects.filter(
             enrollment=enrollment,
             lesson=lesson,
-            deleted_at__isnull=True
+            deleted_at__isnull=True,
         ).exists():
             raise ValidationError(
                 {"lesson": [_("Progress for this lesson already exists.")]}
             )
 
-        return super().validate(attrs)
+        return attrs
 
 
 class LessonProgressUpdateSerializer(LessonProgressBaseSerializer):
+    """Only the checkbox can be changed."""
+
     class Meta(LessonProgressBaseSerializer.Meta):
         fields = ["is_completed"]
 
@@ -118,4 +124,5 @@ class LessonProgressUpdateSerializer(LessonProgressBaseSerializer):
         elif is_completed is False:
             validated_data["completed_at"] = None
 
-        return super().update(instance, validated_data)
+        updated: LessonProgress = super().update(instance, validated_data)
+        return updated

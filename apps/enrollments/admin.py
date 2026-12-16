@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django.contrib import admin
 
 from apps.enrollments.models import (
@@ -6,9 +8,21 @@ from apps.enrollments.models import (
     LessonProgress,
 )
 
+# ModelAdmin[Model] works only for mypy, at runtime Django raises TypeError
+if TYPE_CHECKING:
+    EnrollmentAdminBase = admin.ModelAdmin[Enrollment]
+    LessonProgressAdminBase = admin.ModelAdmin[LessonProgress]
+    BlockProgressAdminBase = admin.ModelAdmin[LessonBlockProgress]
+else:
+    EnrollmentAdminBase = admin.ModelAdmin
+    LessonProgressAdminBase = admin.ModelAdmin
+    BlockProgressAdminBase = admin.ModelAdmin
+
 
 @admin.register(Enrollment)
-class EnrollmentAdmin(admin.ModelAdmin):
+class EnrollmentAdmin(EnrollmentAdminBase):
+    """Who joined which course."""
+
     list_display = [
         "id", "student", "course", "status",
         "progress", "created_at", "completed_at", "deleted_at",
@@ -18,7 +32,9 @@ class EnrollmentAdmin(admin.ModelAdmin):
 
 
 @admin.register(LessonProgress)
-class LessonProgressAdmin(admin.ModelAdmin):
+class LessonProgressAdmin(LessonProgressAdminBase):
+    """Progress by lesson."""
+
     list_display = [
         "id", "enrollment", "lesson",
         "is_completed", "created_at", "completed_at", "deleted_at",
@@ -28,7 +44,9 @@ class LessonProgressAdmin(admin.ModelAdmin):
 
 
 @admin.register(LessonBlockProgress)
-class LessonBlockProgressAdmin(admin.ModelAdmin):
+class LessonBlockProgressAdmin(BlockProgressAdminBase):
+    """Progress by block."""
+
     list_display = ["id", "lesson_progress", "lesson_block",
                     "is_completed", "created_at", "deleted_at"]
     list_filter = ["is_completed"]

@@ -12,18 +12,25 @@ from apps.enrollments.models import LessonBlockProgress, LessonProgress
 from apps.lessons.models import LessonBlock
 
 
-class LessonBlockProgressBaseSerializer(ModelSerializer):
+class LessonBlockProgressBaseSerializer(
+    ModelSerializer[LessonBlockProgress]
+):
+    """Common model, every child picks its own fields."""
+
     class Meta:
         model = LessonBlockProgress
-        fields = "__all__"
 
 
 class LessonBlockProgressListSerializer(LessonBlockProgressBaseSerializer):
+    """Short version for lists."""
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = ["id", "lesson_block", "is_completed"]
 
 
 class LessonBlockProgressDetailSerializer(LessonBlockProgressBaseSerializer):
+    """Everything about one block."""
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = [
             "id",
@@ -85,9 +92,11 @@ class LessonBlockProgressCreateSerializer(LessonBlockProgressBaseSerializer):
                 }
             )
 
-        return super().validate(attrs)
+        return attrs
 
 
 class LessonBlockProgressUpdateSerializer(LessonBlockProgressBaseSerializer):
+    """Only the checkbox can be changed."""
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = ["is_completed"]
