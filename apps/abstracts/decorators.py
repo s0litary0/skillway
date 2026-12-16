@@ -6,7 +6,7 @@ from django.utils.translation import gettext as _
 
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
-from rest_framework.serializers import Serializer
+from rest_framework.serializers import BaseSerializer, Serializer
 from django_ratelimit.core import get_usage
 from rest_framework.status import (
     HTTP_400_BAD_REQUEST,
