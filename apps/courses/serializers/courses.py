@@ -6,7 +6,8 @@ from rest_framework.serializers import (
     ModelSerializer,
     Serializer,
     CharField,
-    ChoiceField, 
+    DictField,
+    ChoiceField,
     FloatField,
     IntegerField,
     PrimaryKeyRelatedField,
@@ -128,3 +129,24 @@ class CourseUpdateSerializer(CourseCreateSerializer):
 
     class Meta(CourseBaseSerializer.Meta):
         fields = ["name", "description", "image", "categories"]
+
+
+class EnrollmentsStatsSerializer(Serializer):
+    """for the enrollments numbers inside the course stats"""
+
+    active = IntegerField()
+    completed = IntegerField()
+    dropped = IntegerField()
+
+
+class CourseStatsSerializer(Serializer):
+    """for course statistics (only for the author and staff)"""
+
+    course_id = IntegerField()
+    students_count = IntegerField()
+    enrollments = EnrollmentsStatsSerializer()
+    completion_rate = FloatField()
+    avg_progress = FloatField()
+    reviews_count = IntegerField()
+    avg_rating = FloatField(allow_null=True)
+    rating_distribution = DictField(child=IntegerField())

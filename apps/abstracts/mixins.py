@@ -15,24 +15,31 @@ class DRFResponseMixin:
         request: DRFRequest,
         data: Any,
         serializer_class: Type[Serializer],
+        serializer_context: dict[str, Any] | None = None,
         many: bool = False,
         paginator: Optional[BasePagination] = None,
         status_code: int = HTTP_200_OK,
     ) -> DRFResponse:
         """Serialize data"""
 
-        serializer_context: dict[str, Any] = {"request": request}
+
+        context = serializer_context or {}
+        print(serializer_context)
+        print(context)
+
+        if "request" not in context:
+            context["request"] = request
 
         if paginator and many:
             objects: list = paginator.paginate_queryset(
                 queryset=data, request=request, view=self
             )
             serializer: Serializer = serializer_class(
-                objects, many=many, context=serializer_context
+                objects, many=many, context=context
             )
             return paginator.get_paginated_response(serializer.data)
 
         serializer = serializer_class(
-            data, many=many, context=serializer_context
+            data, many=many, context=context
         )
         return DRFResponse(data=serializer.data, status=status_code)

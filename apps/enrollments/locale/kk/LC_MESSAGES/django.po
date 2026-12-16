@@ -1,0 +1,78 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: skillway\n"
+"Language: kk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Active"
+msgstr "Белсенді"
+
+msgid "Completed"
+msgstr "Аяқталған"
+
+msgid "Dropped"
+msgstr "Тоқтатылған"
+
+msgid "Enrollment"
+msgstr "Курсқа жазылу"
+
+msgid "Lesson progress"
+msgstr "Сабақ прогресі"
+
+msgid "Block progress"
+msgstr "Блок прогресі"
+
+msgid "You can't enroll in your own course."
+msgstr "Өз курсыңызға жазыла алмайсыз."
+
+msgid "You are already enrolled in this course."
+msgstr "Сіз бұл курсқа жазылып қойғансыз."
+
+#, python-format
+msgid "Can't change status from '%(current)s' to '%(value)s'."
+msgstr "Күйді «%(current)s» мәнінен «%(value)s» мәніне өзгерту мүмкін емес."
+
+msgid "This is not your enrollment."
+msgstr "Бұл сіздің курсқа жазылуыңыз емес."
+
+msgid "Enrollment is not active."
+msgstr "Курсқа жазылу белсенді емес."
+
+msgid "This lesson is not from your course."
+msgstr "Бұл сабақ сіздің курсыңыздан емес."
+
+msgid "Progress for this lesson already exists."
+msgstr "Бұл сабақ бойынша прогресс бұрыннан бар."
+
+msgid "This is not your lesson progress."
+msgstr "Бұл сіздің сабақ прогресіңіз емес."
+
+msgid "This block does not belong to the lesson."
+msgstr "Бұл блок осы сабаққа жатпайды."
+
+msgid "Progress for this block already exists."
+msgstr "Бұл блок бойынша прогресс бұрыннан бар."
+
+msgid "Only an active enrollment can be dropped."
+msgstr "Тек белсенді жазылуды тоқтатуға болады."
+
+msgid "Only a dropped enrollment can be resumed."
+msgstr "Тек тоқтатылған жазылуды жалғастыруға болады."
+
+msgid "Only an active enrollment can be completed."
+msgstr "Тек белсенді жазылуды аяқтауға болады."
+
+msgid "Complete all lessons of the course first."
+msgstr "Алдымен курстың барлық сабақтарын аяқтаңыз."
+
+msgid "The lesson is already completed."
+msgstr "Сабақ әлдеқашан аяқталған."
+
+msgid "Permission denied! This is not your enrollment."
+msgstr "Қол жеткізуге тыйым салынған! Бұл сіздің курсқа жазылуыңыз емес."
+
+msgid "Permission denied! Enrollment is not active."
+msgstr "Қол жеткізуге тыйым салынған! Курсқа жазылу белсенді емес."

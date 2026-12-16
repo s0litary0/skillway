@@ -8,6 +8,7 @@ from django.db.models import (
     EmailField,
     ImageField,
     TextField,
+    TextChoices
 )
 from django.utils import timezone as django_timezone
 
@@ -35,23 +36,31 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra_fields)
 
     def create_superuser(self,
-                         email: str,
-                         password: str| None = None,
-                         **extra_fields: Any,) -> "User":
-                         extra_fields.setdefault("is_staff", True)
-                         extra_fields.setdefault("is_superuser", True)
+        email: str,
+        password: str| None = None,
+        **extra_fields: Any,) -> "User":
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
 
-                         if extra_fields.get("is_staff") is not True:
-                             raise ValueError("Superuser must have is_staff = True")
-                         if extra_fields.get("is_superuser") is not True:
-                             raise ValueError("Superuser must have is_superuser = True")
+        if extra_fields.get("is_staff") is not True:
+            raise ValueError("Superuser must have is_staff = True")
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Superuser must have is_superuser = True")
 
-                         return self._create_user(email, password, **extra_fields)
+        return self._create_user(email, password, role=User.Role.TEACHER, **extra_fields)
 
 class User(AbstractBaseUser, PermissionsMixin, AbstractBaseModel):
-
+    
     EMAIL_MAX_LENGTH = 254
     NAME_MAX_LENGTH = 150
+    ROLE_MAX_LENGTH = 30
+
+
+    class Role(TextChoices):
+        """Text choice for role field"""
+        STUDENT = "student", "Student"
+        TEACHER = "teacher", "Teacher"
+    
 
     email = EmailField(max_length=EMAIL_MAX_LENGTH, unique=True)
     first_name = CharField(max_length=NAME_MAX_LENGTH, blank=True)
@@ -60,6 +69,7 @@ class User(AbstractBaseUser, PermissionsMixin, AbstractBaseModel):
     bio = TextField(blank=True)
     is_active = BooleanField(default=True)
     is_staff = BooleanField(default=False)
+    role = CharField(max_length=ROLE_MAX_LENGTH, choices=Role.choices, default=Role.STUDENT)
 
     objects = UserManager()
 

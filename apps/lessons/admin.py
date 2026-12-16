@@ -4,6 +4,7 @@ from django.http import HttpRequest
 from django.utils import timezone as django_timezone
 from django.utils.translation import ngettext
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext, gettext_lazy as _
 
 from apps.abstracts.models import AbstractBaseModel
 from apps.abstracts.filters import IsDeletedFilter
@@ -30,7 +31,7 @@ class LessonAppModelAdmin(ModelAdmin):
     save_on_top = True
     actions = ["soft_delete"]
 
-    @action(description="Soft delete selected objects")
+    @action(description=_("Soft delete selected objects"))
     def soft_delete(self, request, queryset):
         """Soft delete selected objects admin action"""
 
@@ -51,7 +52,7 @@ class LessonAppModelAdmin(ModelAdmin):
         except Exception as e:
             self.message_user(
                 request=request,
-                message=f"Error occured during soft deletion: {e}",
+                message=gettext("Error occured during soft deletion: %(e)s") % {"e": e},
                 level=messages.ERROR,
             )
 
@@ -69,8 +70,7 @@ class LessonAppModelAdmin(ModelAdmin):
                 )
         return mark_safe('<span style="color: blue; font-weight: bold;">Unknown</span>')
 
-    is_deleted.short_description = "Status"  # type: ignore
-
+    is_deleted.short_description = "Status"
 
 
 class LessonBlockInline(TabularInline):
@@ -83,6 +83,18 @@ class LessonBlockInline(TabularInline):
     readonly_fields = ["id", "name", "description"]
     show_change_link = True
     extra = 1
+    can_delete = False
+
+
+class TestQuestionAnswerInline(TabularInline):
+    """Inline for lising test question answers"""
+
+    model = TestQuestionAnswer
+    fields = ["id", "answer", "is_correct"]
+    ordering = ["is_correct"]
+    readonly_fields = ["id"]
+    show_change_link = True
+    extra = 2
     can_delete = False
 
 
@@ -109,7 +121,6 @@ class LessonAdmin(LessonAppModelAdmin):
             "Basic information",
             {
                 "description": "Lesson general information",
-                # "classes": ["collapse"],
                 "fields": [("id", "name", "course", "order"), "description"],
             },
         ),
@@ -154,14 +165,13 @@ class LessonBlockAdmin(LessonAppModelAdmin):
             "Basic information",
             {
                 "description": "Block general information",
-                # "classes": ["collapse"],
-                "fields": [("id", "name", "lesson", "order"), "description"],
+                "fields": [("id", "name", "lesson", "type", "order"), "description"],
             },
         ),
         (
             "Payload",
             {
-                "fields": ["data"],
+                "fields": ["payload"],
                 "classes": ["collapse"],
             },
         ),
@@ -185,19 +195,6 @@ class LessonBlockAdmin(LessonAppModelAdmin):
         return self.readonly_fields
 
 
-class TestQuestionAnswerInline(TabularInline):
-    """Inline for lising test question answers"""
-
-    model = TestQuestionAnswer
-    fields = ["id", "answer", "is_correct"]
-    # classes = ["collapse"]
-    ordering = ["is_correct"]
-    readonly_fields = ["id"]
-    show_change_link = True
-    extra = 2
-    can_delete = False
-
-
 @register(TestQuestion)
 class TestQuestionAdmin(LessonAppModelAdmin):
     """TestQuestion model admin configuration class"""
@@ -210,7 +207,6 @@ class TestQuestionAdmin(LessonAppModelAdmin):
         "is_deleted",
     ]
     list_display_links = ["question"]
-    # list_editable = [""]
     search_fields = ["question", "hint"]
     search_help_text = "Search by question and hint"
     fieldsets = [
@@ -218,8 +214,7 @@ class TestQuestionAdmin(LessonAppModelAdmin):
             "Basic information",
             {
                 "description": "TestQuestion general information",
-                # "classes": ["collapse"],
-                "fields": [("id", "question", "hint"), "test_question_block"],
+                "fields": [("id", "question", "hint"), "block"],
             },
         ),
         (
@@ -248,22 +243,21 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
 
     list_display = [
         "id",
-        "answer",
+        "text",
         "test_question__question",
         "is_correct",
         "is_deleted",
     ]
-    list_display_links = ["answer"]
+    list_display_links = ["text"]
     list_editable = ["is_correct"]
-    search_fields = ["answer", "question"]
+    search_fields = ["text", "question"]
     search_help_text = "Search by answer and question"
     fieldsets = [
         (
             "Basic information",
             {
                 "description": "TestQuestionAnswer general information",
-                # "classes": ["collapse"],
-                "fields": [("id", "answer", "is_correct"), "test_question"],
+                "fields": [("id", "text", "is_correct"), "test_question"],
             },
         ),
         (
@@ -279,7 +273,7 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
         self, request: HttpRequest, obj: Lesson | None = None
     ) -> list[str]:
         """Get readonly fields for admin create/update form"""
-        
+
         if obj:
             updated_readonly_fields: list[str] = ["test_question"]
             return self.readonly_fields + updated_readonly_fields
@@ -342,7 +336,7 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
 #             return mark_safe(instance.name)
 #         return mark_safe("Unkown")
 #     block_name.short_description = "Block name" # type: ignore
-    
+
 
 # @register(VideoBlock)
 # class VideoBlockAdmin(LessonAppModelAdmin):
@@ -423,7 +417,6 @@ class TestQuestionAnswerAdmin(LessonAppModelAdmin):
 #     can_delete = False
 
 
-        
 # @register(TestQuestionBlock)
 # class TestQuestionBlockAdmin(LessonAppModelAdmin):
 #     """TestQuestionBlock model admin configuration class"""

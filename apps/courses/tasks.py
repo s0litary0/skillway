@@ -28,7 +28,8 @@ def notify_author_about_review(review_id: int) -> None:
     send_mail(
         subject=f"New review for your course: {review.course.name}",
         message=(
-            f"{review.author.email} left a review with rating {review.rating} and comment: {review.comment}"
+            f"{review.author.email} left a review with rating "
+            f"{review.rating} and comment: {review.comment}"
         ),
         from_email=None,
         recipient_list=[author.email],
@@ -42,19 +43,26 @@ def notify_author_about_review(review_id: int) -> None:
     max_retries=3,
 )
 def notify_students_course_updated(course_id: int) -> int:
-    """"delayed task"""
+    """ "delayed task"""
 
-    course: Course | None = Course.objects.filter(pk=course_id, deleted_at__isnull=True).first()
+    course: Course | None = Course.objects.filter(
+        pk=course_id, deleted_at__isnull=True
+    ).first()
     if course is None:
         return 0
 
-    enrollments = course.enrollments.filter(status="active", deleted_at__isnull=True).select_related("student")
+    enrollments = course.enrollments.filter(
+        status="active", deleted_at__isnull=True
+    ).select_related("student")
 
     sent: int = 0
     for enrollment in enrollments:
         send_mail(
             subject=f"Course {course.name} was updated",
-            message="The author of the course you are enrolled in has updated the course. Check it out!",
+            message=(
+                "The author of the course you are enrolled in "
+                "has updated the course. Check it out!"
+            ),
             from_email=None,
             recipient_list=[enrollment.student.email],
         )
