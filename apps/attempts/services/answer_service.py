@@ -89,7 +89,7 @@ def submit_answer(
             _("You are not the owner of this attempt.")
         )
 
-    _, question, option = validate_answer(
+    _validated_attempt, question, option = validate_answer(
         user,
         attempt_id,
         question_id,
@@ -137,7 +137,7 @@ def update_answer(
             _("You are not the owner of this attempt.")
         )
 
-    _, _, option = validate_answer(
+    _validated_attempt, _validated_question, option = validate_answer(
         user,
         attempt.pk,
         answer.test_question_id,

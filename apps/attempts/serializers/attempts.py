@@ -90,5 +90,5 @@ class AttemptListFiltersSerializer(Serializer):
     status = ChoiceField(choices=TestQuestionAttempt.Status.choices, required=False)
     test_question_block = IntegerField(
         min_value=1,
-        required=False,
+        required=False
     )
