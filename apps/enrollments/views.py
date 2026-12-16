@@ -9,7 +9,9 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.decorators import action
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
+from rest_framework.serializers import Serializer
 from rest_framework.status import (
+    HTTP_200_OK,
     HTTP_201_CREATED,
     HTTP_204_NO_CONTENT,
     HTTP_400_BAD_REQUEST,
@@ -23,7 +25,7 @@ from apps.abstracts.decorators import (
 )
 from apps.abstracts.mixins import DRFResponseMixin
 from apps.abstracts.paginators import DefaultPagination
-from apps.enrollments import services
+from apps.enrollments import querysets, services
 from apps.enrollments.models import (
     Enrollment,
     LessonBlockProgress,
@@ -133,21 +135,42 @@ def check_object_access(func: ViewMethod) -> ViewMethod:
     return wrapper
 
 
-class EnrollmentViewSet(DRFResponseMixin, ViewSet):
+class DetailResponseMixin(DRFResponseMixin):
+    """Answer with the full object after create, update or action."""
+
+    detail_queryset: QuerySet[Any]
+    detail_serializer: type[Serializer[Any]]
+
+    def detail_response(
+        self, request: DRFRequest, pk: int, status_code: int = HTTP_200_OK
+    ) -> DRFResponse:
+        return self.get_drf_response(
+            request=request,
+            # .get() makes a new query every time, nothing is stale
+            data=self.detail_queryset.get(pk=pk),
+            serializer_class=self.detail_serializer,
+            status_code=status_code,
+        )
+
+
+class EnrollmentViewSet(DetailResponseMixin, ViewSet):
     """CRUD for enrollments plus drop, resume, complete and stats."""
 
     queryset = Enrollment.objects.filter(
         deleted_at__isnull=True
     ).select_related("course", "student")
+    detail_queryset = querysets.enrollment_detail_queryset()
+    detail_serializer = EnrollmentDetailSerializer
     permission_classes = (IsEnrollmentOwnerOrStaff,)
     pagination_class = DefaultPagination
 
     def get_user_queryset(self) -> QuerySet[Enrollment]:
         """Staff sees all, students see only theirs."""
 
+        queryset = querysets.enrollment_queryset()
         if self.request.user.is_staff:
-            return self.queryset.all()
-        return self.queryset.filter(student_id=get_user_id(self.request))
+            return queryset
+        return queryset.filter(student_id=get_user_id(self.request))
 
     @validate_serializer_data(serializer_class=EnrollmentListFiltersSerializer)
     def list(
@@ -170,7 +193,8 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         )
 
     @find_queryset_object_by_query_pk(
-        queryset=queryset, entity_name=ENROLLMENT_NAME
+        queryset=querysets.enrollment_detail_queryset(),
+        entity_name=ENROLLMENT_NAME,
     )
     def retrieve(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -199,12 +223,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         # email is sent in background, user doesn't wait
         send_enrollment_welcome_email.delay(enrollment.pk)
 
-        return self.get_drf_response(
-            request=request,
-            data=enrollment,
-            serializer_class=EnrollmentDetailSerializer,
-            status_code=HTTP_201_CREATED,
-        )
+        return self.detail_response(request, enrollment.pk, HTTP_201_CREATED)
 
     @find_queryset_object_by_query_pk(
         queryset=queryset, entity_name=ENROLLMENT_NAME
@@ -219,11 +238,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment: Enrollment = kwargs["serializer"].save()
         services.clear_enrollment_cache(enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=enrollment,
-            serializer_class=EnrollmentDetailSerializer,
-        )
+        return self.detail_response(request, enrollment.pk)
 
     @find_queryset_object_by_query_pk(
         queryset=queryset, entity_name=ENROLLMENT_NAME
@@ -260,11 +275,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment.save(update_fields=["status", "updated_at"])
         services.clear_enrollment_cache(enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=enrollment,
-            serializer_class=EnrollmentDetailSerializer,
-        )
+        return self.detail_response(request, enrollment.pk)
 
     @action(
         methods=("POST",),
@@ -292,11 +303,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         enrollment.save(update_fields=["status", "updated_at"])
         services.clear_enrollment_cache(enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=enrollment,
-            serializer_class=EnrollmentDetailSerializer,
-        )
+        return self.detail_response(request, enrollment.pk)
 
     @action(
         methods=("POST",),
@@ -340,11 +347,7 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         services.clear_enrollment_cache(enrollment)
         send_course_completion_email.delay(enrollment.pk)
 
-        return self.get_drf_response(
-            request=request,
-            data=enrollment,
-            serializer_class=EnrollmentDetailSerializer,
-        )
+        return self.detail_response(request, enrollment.pk)
 
     @action(
         methods=("GET",),
@@ -374,12 +377,14 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
         return DRFResponse(data=services.get_user_stats(get_user_id(request)))
 
 
-class LessonProgressViewSet(DRFResponseMixin, ViewSet):
+class LessonProgressViewSet(DetailResponseMixin, ViewSet):
     """CRUD for lesson progress."""
 
     queryset = LessonProgress.objects.filter(
         deleted_at__isnull=True, enrollment__deleted_at__isnull=True
     ).select_related("enrollment", "lesson")
+    detail_queryset = querysets.lesson_progress_detail_queryset()
+    detail_serializer = LessonProgressDetailSerializer
     permission_classes = (
         IsEnrollmentOwnerOrStaff,
         IsEnrollmentActiveOrReadOnly,
@@ -394,7 +399,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
     ) -> DRFResponse:
         """My lessons, with filters."""
 
-        items = self.queryset.all()
+        items = querysets.lesson_progress_queryset()
         if not request.user.is_staff:
             items = items.filter(enrollment__student_id=get_user_id(request))
         # filters go after the owner check, so nobody sees foreign rows
@@ -411,7 +416,8 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
         )
 
     @find_queryset_object_by_query_pk(
-        queryset=queryset, entity_name=LESSON_PROGRESS_NAME
+        queryset=querysets.lesson_progress_detail_queryset(),
+        entity_name=LESSON_PROGRESS_NAME,
     )
     def retrieve(
         self, request: DRFRequest, *args: Any, **kwargs: Any
@@ -435,11 +441,8 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
         lesson_progress: LessonProgress = kwargs["serializer"].save()
         services.recalculate_enrollment_progress(lesson_progress.enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=lesson_progress,
-            serializer_class=LessonProgressDetailSerializer,
-            status_code=HTTP_201_CREATED,
+        return self.detail_response(
+            request, lesson_progress.pk, HTTP_201_CREATED
         )
 
     @find_queryset_object_by_query_pk(
@@ -455,11 +458,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
         lesson_progress: LessonProgress = kwargs["serializer"].save()
         services.recalculate_enrollment_progress(lesson_progress.enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=lesson_progress,
-            serializer_class=LessonProgressDetailSerializer,
-        )
+        return self.detail_response(request, lesson_progress.pk)
 
     @find_queryset_object_by_query_pk(
         queryset=queryset, entity_name=LESSON_PROGRESS_NAME
@@ -502,11 +501,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
         )
         services.recalculate_enrollment_progress(found.enrollment)
 
-        return self.get_drf_response(
-            request=request,
-            data=found,
-            serializer_class=LessonProgressDetailSerializer,
-        )
+        return self.detail_response(request, found.pk)
 
     @action(
         methods=("GET",), detail=True, url_path="blocks", url_name="blocks"
@@ -525,7 +520,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
 
         found: LessonProgress = kwargs["object"]
         items = apply_filters(
-            found.block_progress.filter(deleted_at__isnull=True),
+            querysets.block_progress_queryset().filter(lesson_progress=found),
             kwargs["validated_data"],
             BLOCK_PROGRESS_LOOKUPS,
         )
@@ -538,7 +533,7 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
         )
 
 
-class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
+class LessonBlockProgressViewSet(DetailResponseMixin, ViewSet):
     """CRUD for block progress."""
 
     queryset = LessonBlockProgress.objects.filter(
@@ -546,6 +541,8 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         lesson_progress__deleted_at__isnull=True,
         lesson_progress__enrollment__deleted_at__isnull=True,
     ).select_related("lesson_progress__enrollment", "lesson_block")
+    detail_queryset = querysets.block_progress_queryset()
+    detail_serializer = LessonBlockProgressDetailSerializer
     permission_classes = (
         IsEnrollmentOwnerOrStaff,
         IsEnrollmentActiveOrReadOnly,
@@ -608,11 +605,8 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         block_progress: LessonBlockProgress = kwargs["serializer"].save()
         services.sync_lesson_completion(block_progress.lesson_progress)
 
-        return self.get_drf_response(
-            request=request,
-            data=block_progress,
-            serializer_class=LessonBlockProgressDetailSerializer,
-            status_code=HTTP_201_CREATED,
+        return self.detail_response(
+            request, block_progress.pk, HTTP_201_CREATED
         )
 
     @find_queryset_object_by_query_pk(
@@ -630,11 +624,7 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         block_progress: LessonBlockProgress = kwargs["serializer"].save()
         services.sync_lesson_completion(block_progress.lesson_progress)
 
-        return self.get_drf_response(
-            request=request,
-            data=block_progress,
-            serializer_class=LessonBlockProgressDetailSerializer,
-        )
+        return self.detail_response(request, block_progress.pk)
 
     @find_queryset_object_by_query_pk(
         queryset=queryset, entity_name=BLOCK_PROGRESS_NAME
@@ -674,8 +664,4 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
         found.save(update_fields=["is_completed"])
         services.sync_lesson_completion(found.lesson_progress)
 
-        return self.get_drf_response(
-            request=request,
-            data=found,
-            serializer_class=LessonBlockProgressDetailSerializer,
-        )
+        return self.detail_response(request, found.pk)

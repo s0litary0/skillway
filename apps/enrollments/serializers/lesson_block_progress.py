@@ -16,6 +16,14 @@ from apps.enrollments.models import LessonBlockProgress, LessonProgress
 from apps.lessons.models import LessonBlock
 
 
+class LessonBlockShortSerializer(ModelSerializer[LessonBlock]):
+    """Which block it is, without the heavy payload."""
+
+    class Meta:
+        model = LessonBlock
+        fields = ["id", "name", "type", "order"]
+
+
 class LessonBlockProgressBaseSerializer(
     ModelSerializer[LessonBlockProgress]
 ):
@@ -47,12 +55,16 @@ class LessonBlockProgressListFiltersSerializer(
 class LessonBlockProgressListSerializer(LessonBlockProgressBaseSerializer):
     """Short version for lists."""
 
+    lesson_block = LessonBlockShortSerializer(read_only=True)
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = ["id", "lesson_block", "is_completed"]
 
 
 class LessonBlockProgressDetailSerializer(LessonBlockProgressBaseSerializer):
     """Everything about one block."""
+
+    lesson_block = LessonBlockShortSerializer(read_only=True)
 
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = [

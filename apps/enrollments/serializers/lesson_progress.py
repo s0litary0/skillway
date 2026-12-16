@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any
 
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -9,16 +9,22 @@ from rest_framework.serializers import (
     ModelSerializer,
     PrimaryKeyRelatedField,
     Serializer,
-    SerializerMethodField,
     ValidationError,
 )
-from rest_framework.utils.serializer_helpers import ReturnList
 
 from apps.enrollments.models import Enrollment, LessonProgress
 from apps.enrollments.serializers.lesson_block_progress import (
     LessonBlockProgressListSerializer,
 )
 from apps.lessons.models import Lesson
+
+
+class LessonShortSerializer(ModelSerializer[Lesson]):
+    """Which lesson it is."""
+
+    class Meta:
+        model = Lesson
+        fields = ["id", "name", "order"]
 
 
 class LessonProgressBaseSerializer(ModelSerializer[LessonProgress]):
@@ -42,14 +48,28 @@ class LessonProgressListFiltersSerializer(Serializer[Any]):
 class LessonProgressListSerializer(LessonProgressBaseSerializer):
     """Short version for lists."""
 
+    lesson = LessonShortSerializer(read_only=True)
+    # counted by the database, see querysets.py
+    total_blocks = IntegerField(read_only=True)
+    completed_blocks = IntegerField(read_only=True)
+
     class Meta(LessonProgressBaseSerializer.Meta):
-        fields = ["id", "lesson", "is_completed", "completed_at"]
+        fields = [
+            "id",
+            "lesson",
+            "is_completed",
+            "completed_at",
+            "total_blocks",
+            "completed_blocks",
+        ]
 
 
-class LessonProgressDetailSerializer(LessonProgressBaseSerializer):
+class LessonProgressDetailSerializer(LessonProgressListSerializer):
     """One lesson with all its blocks."""
 
-    block_progress = SerializerMethodField()
+    block_progress = LessonBlockProgressListSerializer(
+        source="active_blocks", many=True, read_only=True
+    )
 
     class Meta(LessonProgressBaseSerializer.Meta):
         fields = [
@@ -57,19 +77,12 @@ class LessonProgressDetailSerializer(LessonProgressBaseSerializer):
             "enrollment",
             "lesson",
             "is_completed",
+            "total_blocks",
+            "completed_blocks",
             "block_progress",
             "created_at",
             "completed_at",
         ]
-
-    def get_block_progress(self, obj: LessonProgress) -> ReturnList[Any]:
-        """Don't show deleted blocks."""
-
-        blocks = obj.block_progress.filter(
-            deleted_at__isnull=True
-        ).order_by("lesson_block__order")
-        serializer = LessonBlockProgressListSerializer(blocks, many=True)
-        return cast("ReturnList[Any]", serializer.data)
 
 
 class LessonProgressCreateSerializer(LessonProgressBaseSerializer):
