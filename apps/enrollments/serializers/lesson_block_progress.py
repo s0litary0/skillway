@@ -3,8 +3,12 @@ from typing import Any
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.serializers import (
+    BooleanField,
+    ChoiceField,
+    IntegerField,
     ModelSerializer,
     PrimaryKeyRelatedField,
+    Serializer,
     ValidationError,
 )
 
@@ -19,6 +23,25 @@ class LessonBlockProgressBaseSerializer(
 
     class Meta:
         model = LessonBlockProgress
+
+
+class BlockCompletionFilterSerializer(Serializer[Any]):
+    """Checks ?is_completed= in the url."""
+
+    # without default=None a missing parameter would mean False
+    is_completed = BooleanField(
+        required=False, allow_null=True, default=None
+    )
+
+
+class LessonBlockProgressListFiltersSerializer(
+    BlockCompletionFilterSerializer
+):
+    """All filters of the block progress list."""
+
+    lesson_progress = IntegerField(required=False, min_value=1)
+    lesson_block = IntegerField(required=False, min_value=1)
+    type = ChoiceField(choices=LessonBlock.Type.choices, required=False)
 
 
 class LessonBlockProgressListSerializer(LessonBlockProgressBaseSerializer):

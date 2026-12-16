@@ -1,7 +1,7 @@
 from functools import wraps
-from typing import Any, Callable, cast
+from typing import Any, Callable, TypeVar, cast
 
-from django.db.models import QuerySet
+from django.db.models import Model, QuerySet
 from django.utils import timezone
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
@@ -41,14 +41,17 @@ from apps.enrollments.serializers.enrollments import (
     EnrollmentUpdateSerializer,
 )
 from apps.enrollments.serializers.lesson_block_progress import (
+    BlockCompletionFilterSerializer,
     LessonBlockProgressCreateSerializer,
     LessonBlockProgressDetailSerializer,
+    LessonBlockProgressListFiltersSerializer,
     LessonBlockProgressListSerializer,
     LessonBlockProgressUpdateSerializer,
 )
 from apps.enrollments.serializers.lesson_progress import (
     LessonProgressCreateSerializer,
     LessonProgressDetailSerializer,
+    LessonProgressListFiltersSerializer,
     LessonProgressListSerializer,
     LessonProgressUpdateSerializer,
 )
@@ -60,12 +63,47 @@ from apps.enrollments.tasks import (
 
 # any viewset method: takes the request and returns a response
 ViewMethod = Callable[..., DRFResponse]
+ModelT = TypeVar("ModelT", bound=Model)
 
 # names for the "not found" messages, they are still translated lazily.
 # the decorator expects str, cast() only tells this to mypy
 ENROLLMENT_NAME: str = cast(str, _("Enrollment"))
 LESSON_PROGRESS_NAME: str = cast(str, _("Lesson progress"))
 BLOCK_PROGRESS_NAME: str = cast(str, _("Block progress"))
+
+
+# name of the url parameter -> field we filter by
+ENROLLMENT_LOOKUPS: dict[str, str] = {
+    "status": "status",
+    "course": "course_id",
+}
+LESSON_PROGRESS_LOOKUPS: dict[str, str] = {
+    "enrollment": "enrollment_id",
+    "lesson": "lesson_id",
+    "is_completed": "is_completed",
+}
+BLOCK_PROGRESS_LOOKUPS: dict[str, str] = {
+    "lesson_progress": "lesson_progress_id",
+    "lesson_block": "lesson_block_id",
+    "type": "lesson_block__type",
+    "is_completed": "is_completed",
+}
+
+
+def apply_filters(
+    queryset: QuerySet[ModelT],
+    filters: dict[str, Any],
+    lookups: dict[str, str],
+) -> QuerySet[ModelT]:
+    """Filter only by the parameters that were really sent."""
+
+    return queryset.filter(
+        **{
+            lookups[name]: value
+            for name, value in filters.items()
+            if value is not None
+        }
+    )
 
 
 def get_user_id(request: DRFRequest) -> int:
@@ -117,13 +155,11 @@ class EnrollmentViewSet(DRFResponseMixin, ViewSet):
     ) -> DRFResponse:
         """Courses of the user, with filters."""
 
-        filters: dict[str, Any] = kwargs["validated_data"]
-        enrollments = self.get_user_queryset()
-
-        if "status" in filters:
-            enrollments = enrollments.filter(status=filters["status"])
-        if "course" in filters:
-            enrollments = enrollments.filter(course_id=filters["course"])
+        enrollments = apply_filters(
+            self.get_user_queryset(),
+            kwargs["validated_data"],
+            ENROLLMENT_LOOKUPS,
+        )
 
         return self.get_drf_response(
             request=request,
@@ -350,14 +386,21 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
     )
     pagination_class = DefaultPagination
 
+    @validate_serializer_data(
+        serializer_class=LessonProgressListFiltersSerializer
+    )
     def list(
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
-        """My lessons."""
+        """My lessons, with filters."""
 
         items = self.queryset.all()
         if not request.user.is_staff:
             items = items.filter(enrollment__student_id=get_user_id(request))
+        # filters go after the owner check, so nobody sees foreign rows
+        items = apply_filters(
+            items, kwargs["validated_data"], LESSON_PROGRESS_LOOKUPS
+        )
 
         return self.get_drf_response(
             request=request,
@@ -471,19 +514,25 @@ class LessonProgressViewSet(DRFResponseMixin, ViewSet):
     @find_queryset_object_by_query_pk(
         queryset=queryset, entity_name=LESSON_PROGRESS_NAME
     )
+    @check_object_access
+    @validate_serializer_data(
+        serializer_class=BlockCompletionFilterSerializer
+    )
     def blocks(
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
         """All blocks of this lesson."""
 
         found: LessonProgress = kwargs["object"]
-        self.check_object_permissions(request=request, obj=found)
+        items = apply_filters(
+            found.block_progress.filter(deleted_at__isnull=True),
+            kwargs["validated_data"],
+            BLOCK_PROGRESS_LOOKUPS,
+        )
 
         return self.get_drf_response(
             request=request,
-            data=found.block_progress.filter(deleted_at__isnull=True).order_by(
-                "lesson_block__order"
-            ),
+            data=items.order_by("lesson_block__order"),
             serializer_class=LessonBlockProgressListSerializer,
             many=True,
         )
@@ -503,16 +552,22 @@ class LessonBlockProgressViewSet(DRFResponseMixin, ViewSet):
     )
     pagination_class = DefaultPagination
 
+    @validate_serializer_data(
+        serializer_class=LessonBlockProgressListFiltersSerializer
+    )
     def list(
         self, request: DRFRequest, *args: Any, **kwargs: Any
     ) -> DRFResponse:
-        """My blocks."""
+        """My blocks, with filters."""
 
         items = self.queryset.all()
         if not request.user.is_staff:
             items = items.filter(
                 lesson_progress__enrollment__student_id=get_user_id(request)
             )
+        items = apply_filters(
+            items, kwargs["validated_data"], BLOCK_PROGRESS_LOOKUPS
+        )
 
         return self.get_drf_response(
             request=request,

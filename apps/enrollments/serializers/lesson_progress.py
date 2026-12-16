@@ -4,8 +4,11 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.serializers import (
+    BooleanField,
+    IntegerField,
     ModelSerializer,
     PrimaryKeyRelatedField,
+    Serializer,
     SerializerMethodField,
     ValidationError,
 )
@@ -23,6 +26,17 @@ class LessonProgressBaseSerializer(ModelSerializer[LessonProgress]):
 
     class Meta:
         model = LessonProgress
+
+
+class LessonProgressListFiltersSerializer(Serializer[Any]):
+    """Checks ?enrollment=, ?lesson= and ?is_completed= in the url."""
+
+    enrollment = IntegerField(required=False, min_value=1)
+    lesson = IntegerField(required=False, min_value=1)
+    # without default=None a missing parameter would mean False
+    is_completed = BooleanField(
+        required=False, allow_null=True, default=None
+    )
 
 
 class LessonProgressListSerializer(LessonProgressBaseSerializer):
