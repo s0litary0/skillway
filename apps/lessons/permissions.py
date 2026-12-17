@@ -2,7 +2,7 @@ from typing import Any
 
 from django.utils.translation import gettext
 
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request as DRFRequest
 
 from apps.lessons.models import Lesson

@@ -20,9 +20,24 @@
    python manage.py migrate
    python manage.py runserver
    ```
-5. In separate terminals run Celery (on Windows `--pool=solo` is required):
+5. Fill the database with test data (the `seed` command is `fill_all`). It needs Faker, so install the dev requirements first:
+   ```
+   pip install -r requirements/dev.txt
+   python manage.py fill_all
+   ```
+   It creates teachers, students, courses, enrollments, reviews, and then lessons with blocks and tests. Test users have the password `Pass12345!` and emails like `teacher1@example.com`, `student1@example.com`. The command is safe to run again: existing data is skipped.
+
+   Options:
+   ```
+   python manage.py fill_all --teachers 5 --students 20 --courses 30 --seed 7
+   python manage.py fill_all --lessons-per-course 8 --questions-per-test 5 --answers-per-question 4
+   python manage.py fill_all --clear
+   ```
+   `--clear` deletes the test data of both commands and exits. Defaults: 3 teachers, 12 students, 12 courses, seed 42.
+
+6. In separate terminals run Celery (on Windows `--pool=solo` is required):
    ```
    celery -A settings worker -l info --pool=solo
    celery -A settings beat -l info
    ```
-6. Translations: API answers in the language of the `Accept-Language` header (`en`, `ru`, `kk`). After editing `locale/*/LC_MESSAGES/django.po` run `pybabel compile -D django -d locale` and restart the server.
+7. Translations: API answers in the language of the `Accept-Language` header (`en`, `ru`, `kk`). After editing `locale/*/LC_MESSAGES/django.po` run `pybabel compile -D django -d locale` and restart the server.
