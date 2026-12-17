@@ -32,7 +32,7 @@ class AttemptTests(APITestCase):
             name="B", lesson=lesson, order=1, type="test_questions")
         self.question = TestQuestion.objects.create(question="Q", block=self.block)
         self.right = TestQuestionAnswer.objects.create(
-            answer="yes", is_correct=True, test_question=self.question)
+            text="yes", is_correct=True, test_question=self.question)
         self.attempt = TestQuestionAttempt.objects.create(
             user=self.user, test_question_block=self.block)
         self.client.force_authenticate(self.user)
@@ -79,7 +79,32 @@ class AttemptTests(APITestCase):
         self.assertEqual(codes[-1], 429)
  
     def test_tasks(self):
+        # Email task must receive a completed attempt.
+        TestQuestionAttempt.objects.filter(
+            pk=self.attempt.pk
+        ).update(
+            status=TestQuestionAttempt.Status.COMPLETED
+        )
+
         send_attempt_result_email(self.attempt.pk)
+
         self.assertEqual(len(mail.outbox), 1)
-        TestQuestionAttempt.objects.update(created_at="2020-01-01T00:00:00Z")
-        self.assertEqual(close_stale_attempts(), 1)
+
+        # Create a separate in-progress attempt for stale closing.
+        stale_attempt = TestQuestionAttempt.objects.create(
+            user=self.user,
+            test_question_block=self.block,
+        )
+
+        from datetime import timedelta
+        from django.utils import timezone
+
+        TestQuestionAttempt.objects.filter(
+            pk=stale_attempt.pk
+        ).update(
+            created_at=timezone.now() - timedelta(hours=25)
+        )
+
+        result = close_stale_attempts()
+
+        self.assertEqual(result["closed"], 1)

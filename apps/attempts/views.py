@@ -15,6 +15,7 @@ from apps.abstracts.paginators import DefaultPagination
 from apps.attempts.models import TestQuestionAttempt, TestQuestionAttemptAnswer
 from apps.attempts.permissions import IsAttemptInProgress, IsAttemptOwner
 from apps.attempts.serializers.answers import (
+    AnswerListFiltersSerializer,
     TestQuestionAttemptAnswerCreateSerializer as AnswerCreate,
     TestQuestionAttemptAnswerDetailSerializer as AnswerDetail,
     TestQuestionAttemptAnswerListSerializer as AnswerList,
@@ -54,11 +55,28 @@ class AttemptViewSet(DRFResponseMixin, ViewSet):
 
     @validate_serializer_data(serializer_class=AttemptListFiltersSerializer)
     def list(self, request, *args, **kwargs):
+        filters = kwargs["validated_data"]
+
         attempts = get_user_attempts(request.user)
-        if "status" in kwargs["validated_data"]:
-            attempts = attempts.filter(status=kwargs["validated_data"]["status"])
+
+        if "status" in filters:
+            attempts = attempts.filter(
+                status=filters["status"]
+            )
+
+        if "test_question_block" in filters:
+            attempts = attempts.filter(
+                test_question_block_id=filters[
+                    "test_question_block"
+                ]
+            )
+
         return self.get_drf_response(
-            request, attempts, AttemptList, many=True, paginator=DefaultPagination()
+            request,
+            attempts,
+            AttemptList,
+            many=True,
+            paginator=DefaultPagination(),
         )
 
     @find_queryset_object_by_query_pk(attempts_qs, _("Attempt"))
@@ -132,13 +150,34 @@ class AttemptAnswerViewSet(DRFResponseMixin, ViewSet):
             classes.append(IsAttemptInProgress)
         return [permission() for permission in classes]
 
+
+    @validate_serializer_data(
+        serializer_class=AnswerListFiltersSerializer
+    )
     def list(self, request, *args, **kwargs):
+        filters = kwargs["validated_data"]
+
         answers = answers_qs.filter(
             test_question_attempt__user=request.user
-        ).order_by("created_at")
-        return self.get_drf_response(
-            request, answers, AnswerList, many=True, paginator=DefaultPagination()
         )
+
+        if "test_question_attempt" in filters:
+            answers = answers.filter(
+                test_question_attempt_id=filters["test_question_attempt"]
+            )
+
+        if "test_question" in filters:
+            answers = answers.filter(
+                test_question_id=filters["test_question"]
+            )
+
+        return self.get_drf_response(
+            request,
+            answers.order_by("created_at"),
+            AnswerList,
+            many=True,
+            paginator=DefaultPagination(),
+        )    
 
     @find_queryset_object_by_query_pk(answers_qs, _("Answer"))
     def retrieve(self, request, *args, **kwargs):
