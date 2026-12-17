@@ -4,35 +4,72 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.serializers import (
+    BooleanField,
+    IntegerField,
     ModelSerializer,
     PrimaryKeyRelatedField,
-    SerializerMethodField,
-    ValidationError
+    Serializer,
+    ValidationError,
 )
 
 from apps.enrollments.models import Enrollment, LessonProgress
-
 from apps.enrollments.serializers.lesson_block_progress import (
-    LessonBlockProgressListSerializer
+    LessonBlockProgressListSerializer,
 )
 from apps.lessons.models import Lesson
 
 
-class LessonProgressBaseSerializer(ModelSerializer):
+class LessonShortSerializer(ModelSerializer[Lesson]):
+    """Which lesson it is."""
+
+    class Meta:
+        model = Lesson
+        fields = ["id", "name", "order"]
+
+
+class LessonProgressBaseSerializer(ModelSerializer[LessonProgress]):
+    """Common model, every child picks its own fields."""
+
     class Meta:
         model = LessonProgress
-        fields = "__all__"
+
+
+class LessonProgressListFiltersSerializer(Serializer[Any]):
+    """Checks ?enrollment=, ?lesson= and ?is_completed= in the url."""
+
+    enrollment = IntegerField(required=False, min_value=1)
+    lesson = IntegerField(required=False, min_value=1)
+    # without default=None a missing parameter would mean False
+    is_completed = BooleanField(
+        required=False, allow_null=True, default=None
+    )
 
 
 class LessonProgressListSerializer(LessonProgressBaseSerializer):
+    """Short version for lists."""
+
+    lesson = LessonShortSerializer(read_only=True)
+    # counted by the database, see querysets.py
+    total_blocks = IntegerField(read_only=True)
+    completed_blocks = IntegerField(read_only=True)
+
     class Meta(LessonProgressBaseSerializer.Meta):
-        fields = ["id", "lesson", "is_completed", "completed_at"]
+        fields = [
+            "id",
+            "lesson",
+            "is_completed",
+            "completed_at",
+            "total_blocks",
+            "completed_blocks",
+        ]
 
 
-class LessonProgressDetailSerializer(LessonProgressBaseSerializer):
+class LessonProgressDetailSerializer(LessonProgressListSerializer):
     """One lesson with all its blocks."""
 
-    block_progress = SerializerMethodField()
+    block_progress = LessonBlockProgressListSerializer(
+        source="active_blocks", many=True, read_only=True
+    )
 
     class Meta(LessonProgressBaseSerializer.Meta):
         fields = [
@@ -40,18 +77,12 @@ class LessonProgressDetailSerializer(LessonProgressBaseSerializer):
             "enrollment",
             "lesson",
             "is_completed",
+            "total_blocks",
+            "completed_blocks",
             "block_progress",
             "created_at",
-            "completed_at"
+            "completed_at",
         ]
-
-    def get_block_progress(self, obj: LessonProgress) -> list:
-        """Don't show deleted blocks."""
-
-        blocks = obj.block_progress.filter(
-            deleted_at__isnull=True
-        ).order_by("lesson_block__order")
-        return LessonBlockProgressListSerializer(blocks, many=True).data
 
 
 class LessonProgressCreateSerializer(LessonProgressBaseSerializer):
@@ -93,16 +124,18 @@ class LessonProgressCreateSerializer(LessonProgressBaseSerializer):
         if LessonProgress.objects.filter(
             enrollment=enrollment,
             lesson=lesson,
-            deleted_at__isnull=True
+            deleted_at__isnull=True,
         ).exists():
             raise ValidationError(
                 {"lesson": [_("Progress for this lesson already exists.")]}
             )
 
-        return super().validate(attrs)
+        return attrs
 
 
 class LessonProgressUpdateSerializer(LessonProgressBaseSerializer):
+    """Only the checkbox can be changed."""
+
     class Meta(LessonProgressBaseSerializer.Meta):
         fields = ["is_completed"]
 
@@ -118,4 +151,5 @@ class LessonProgressUpdateSerializer(LessonProgressBaseSerializer):
         elif is_completed is False:
             validated_data["completed_at"] = None
 
-        return super().update(instance, validated_data)
+        updated: LessonProgress = super().update(instance, validated_data)
+        return updated

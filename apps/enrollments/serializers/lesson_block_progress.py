@@ -3,8 +3,12 @@ from typing import Any
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.serializers import (
+    BooleanField,
+    ChoiceField,
+    IntegerField,
     ModelSerializer,
     PrimaryKeyRelatedField,
+    Serializer,
     ValidationError,
 )
 
@@ -12,18 +16,56 @@ from apps.enrollments.models import LessonBlockProgress, LessonProgress
 from apps.lessons.models import LessonBlock
 
 
-class LessonBlockProgressBaseSerializer(ModelSerializer):
+class LessonBlockShortSerializer(ModelSerializer[LessonBlock]):
+    """Which block it is, without the heavy payload."""
+
+    class Meta:
+        model = LessonBlock
+        fields = ["id", "name", "type", "order"]
+
+
+class LessonBlockProgressBaseSerializer(
+    ModelSerializer[LessonBlockProgress]
+):
+    """Common model, every child picks its own fields."""
+
     class Meta:
         model = LessonBlockProgress
-        fields = "__all__"
+
+
+class BlockCompletionFilterSerializer(Serializer[Any]):
+    """Checks ?is_completed= in the url."""
+
+    # without default=None a missing parameter would mean False
+    is_completed = BooleanField(
+        required=False, allow_null=True, default=None
+    )
+
+
+class LessonBlockProgressListFiltersSerializer(
+    BlockCompletionFilterSerializer
+):
+    """All filters of the block progress list."""
+
+    lesson_progress = IntegerField(required=False, min_value=1)
+    lesson_block = IntegerField(required=False, min_value=1)
+    type = ChoiceField(choices=LessonBlock.Type.choices, required=False)
 
 
 class LessonBlockProgressListSerializer(LessonBlockProgressBaseSerializer):
+    """Short version for lists."""
+
+    lesson_block = LessonBlockShortSerializer(read_only=True)
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = ["id", "lesson_block", "is_completed"]
 
 
 class LessonBlockProgressDetailSerializer(LessonBlockProgressBaseSerializer):
+    """Everything about one block."""
+
+    lesson_block = LessonBlockShortSerializer(read_only=True)
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = [
             "id",
@@ -85,9 +127,11 @@ class LessonBlockProgressCreateSerializer(LessonBlockProgressBaseSerializer):
                 }
             )
 
-        return super().validate(attrs)
+        return attrs
 
 
 class LessonBlockProgressUpdateSerializer(LessonBlockProgressBaseSerializer):
+    """Only the checkbox can be changed."""
+
     class Meta(LessonBlockProgressBaseSerializer.Meta):
         fields = ["is_completed"]

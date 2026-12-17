@@ -1,3 +1,1 @@
-from django.test import TestCase
-
-# Create your tests here.
+"""No unit tests yet, the endpoints are checked in Postman."""

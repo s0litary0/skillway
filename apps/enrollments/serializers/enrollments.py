@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, ClassVar, cast
 
 from django.utils.translation import gettext_lazy as _
 
@@ -8,35 +8,46 @@ from rest_framework.serializers import (
     ChoiceField,
     IntegerField,
     PrimaryKeyRelatedField,
-    SerializerMethodField,
     ValidationError,
 )
 
-from apps.courses.models import Course
-
+from apps.courses.models import Category, Course
 from apps.courses.serializers.authors import CourseAuthorSerializer
 from apps.enrollments.models import Enrollment
-
 from apps.enrollments.serializers.lesson_progress import (
     LessonProgressListSerializer,
 )
 
 
-class EnrollmentCourseSerializer(ModelSerializer):
-    """We don't need all course fields here."""
+class CourseCategorySerializer(ModelSerializer[Category]):
+    """One category of the course."""
+
+    class Meta:
+        model = Category
+        fields = ["id", "name"]
+
+
+class EnrollmentCourseSerializer(ModelSerializer[Course]):
+    """Course with its author (FK) and categories (M2M)."""
+
+    author = CourseAuthorSerializer(read_only=True)
+    categories = CourseCategorySerializer(
+        source="active_categories", many=True, read_only=True
+    )
 
     class Meta:
         model = Course
-        fields = ["id", "name", "image"]
+        fields = ["id", "name", "image", "author", "categories"]
 
 
-class EnrollmentBaseSerializer(ModelSerializer):
+class EnrollmentBaseSerializer(ModelSerializer[Enrollment]):
+    """Common model, every child picks its own fields."""
+
     class Meta:
         model = Enrollment
-        fields = "__all__"
 
 
-class EnrollmentListFiltersSerializer(Serializer):
+class EnrollmentListFiltersSerializer(Serializer[Any]):
     """Checks ?status= and ?course= in the url."""
 
     status = ChoiceField(choices=Enrollment.Status.choices, required=False)
@@ -47,18 +58,29 @@ class EnrollmentListSerializer(EnrollmentBaseSerializer):
     """For the list, only main fields."""
 
     course = EnrollmentCourseSerializer(read_only=True)
+    # counted by the database, see querysets.py
+    total_lessons = IntegerField(read_only=True)
+    completed_lessons = IntegerField(read_only=True)
 
     class Meta(EnrollmentBaseSerializer.Meta):
-        fields = ["id", "course", "status", "progress", "created_at"]
+        fields = [
+            "id",
+            "course",
+            "status",
+            "progress",
+            "total_lessons",
+            "completed_lessons",
+            "created_at",
+        ]
 
 
-class EnrollmentDetailSerializer(EnrollmentBaseSerializer):
+class EnrollmentDetailSerializer(EnrollmentListSerializer):
     """For one enrollment, with lessons."""
 
     student = CourseAuthorSerializer(read_only=True)
-    course = EnrollmentCourseSerializer(read_only=True)
-
-    lesson_progress = SerializerMethodField()
+    lesson_progress = LessonProgressListSerializer(
+        source="active_progress", many=True, read_only=True
+    )
 
     class Meta(EnrollmentBaseSerializer.Meta):
         fields = [
@@ -67,19 +89,13 @@ class EnrollmentDetailSerializer(EnrollmentBaseSerializer):
             "course",
             "status",
             "progress",
+            "total_lessons",
+            "completed_lessons",
             "lesson_progress",
             "created_at",
             "updated_at",
             "completed_at",
         ]
-
-    def get_lesson_progress(self, obj: Enrollment) -> list:
-        """Don't show deleted lessons."""
-
-        lessons = obj.lesson_progress.filter(
-            deleted_at__isnull=True
-        ).order_by("lesson__order")
-        return LessonProgressListSerializer(lessons, many=True).data
 
 
 class EnrollmentCreateSerializer(EnrollmentBaseSerializer):
@@ -110,15 +126,18 @@ class EnrollmentCreateSerializer(EnrollmentBaseSerializer):
         return value
 
     def create(self, validated_data: dict[str, Any]) -> Enrollment:
+        """The student is always the one who sends the request."""
+
         validated_data["student"] = self.context["request"].user
-        return super().create(validated_data)
+        enrollment: Enrollment = super().create(validated_data)
+        return enrollment
 
 
 class EnrollmentUpdateSerializer(EnrollmentBaseSerializer):
     """Only status can be changed."""
 
     # you can't set "completed" by hand, use the complete action
-    ALLOWED_TRANSITIONS = {
+    ALLOWED_TRANSITIONS: ClassVar[dict[str, set[str]]] = {
         Enrollment.Status.ACTIVE: {Enrollment.Status.DROPPED},
         Enrollment.Status.DROPPED: {Enrollment.Status.ACTIVE},
         Enrollment.Status.COMPLETED: set(),
@@ -128,7 +147,10 @@ class EnrollmentUpdateSerializer(EnrollmentBaseSerializer):
         fields = ["status"]
 
     def validate_status(self, value: str) -> str:
-        current = self.instance.status
+        """Check that this status change is allowed."""
+
+        # used only for updates, so the instance is always there
+        current: str = cast(Enrollment, self.instance).status
 
         if value != current and value not in self.ALLOWED_TRANSITIONS[current]:
             raise ValidationError(
